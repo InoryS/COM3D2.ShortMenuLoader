@@ -165,7 +165,7 @@ namespace ShortMenuLoader
 
 			foreach (var keyValuePair in menuGroupMemberDic)
 			{
-				if (menuRidDic.ContainsKey(keyValuePair.Key) && keyValuePair.Value.Count >= 1 && keyValuePair.Value != null)
+				if (menuRidDic.ContainsKey(keyValuePair.Key) && keyValuePair.Value != null && keyValuePair.Value.Count >= 1)
 				{
 					var sMenuItem = menuRidDic[keyValuePair.Key];
 					sMenuItem.m_bGroupLeader = true;
@@ -194,17 +194,6 @@ namespace ShortMenuLoader
 			{
 				if (keyValuePair2.Value.m_eType == SceneEditInfo.CCateNameType.EType.Slider)
 				{
-					/*
-					AccessTools.Method(typeof(SceneEdit), "AddMenuItemToList").Invoke(@this, new object[] { new SceneEdit.SMenuItem
-					{
-						m_mpn = keyValuePair2.Key,
-						m_nSliderValue = 500,
-						m_strCateName = keyValuePair2.Key.ToString(),
-						m_strMenuName = keyValuePair2.Value.m_strBtnPartsTypeName,
-						m_requestNewFace = keyValuePair2.Value.m_requestNewFace,
-						m_requestFBFace = keyValuePair2.Value.m_requestFBFace
-					}});
-					*/
 					SceneEditInstance.AddMenuItemToList(new SMenuItem
 					{
 						m_mpn = keyValuePair2.Key,
@@ -220,28 +209,40 @@ namespace ShortMenuLoader
 				}
 			}
 
-			//for (int nM = 0; nM < menuList.Count; nM++)
+			var matches = new Dictionary<MPN, Dictionary<string, List<SMenuItem>>>();
 			foreach (var mi in menuList)
 			{
-				//SceneEdit.SMenuItem mi = menuList[nM];
-				if (!SceneEditInfo.m_dicPartsTypePair.ContainsKey(mi.m_eColorSetMPN))
+				var category = mi.m_eColorSetMPN;
+				if (category == MPN.null_mpn || !SceneEditInfo.m_dicPartsTypePair.ContainsKey(category)
+					|| !SceneEditInstance.m_dicColor.TryGetValue(category, out var candidates)) continue;
+
+				if (mi.m_strMenuNameInColorSet == null)
 				{
+					mi.m_listColorSet = candidates;
 					continue;
 				}
 
-				if (mi.m_eColorSetMPN != MPN.null_mpn)
+				if (!matches.TryGetValue(category, out var patterns))
+					matches.Add(category, patterns = new Dictionary<string, List<SMenuItem>>());
+				var pattern = mi.m_strMenuNameInColorSet.Replace("*", ".*");
+				mi.m_strMenuNameInColorSet = pattern;
+				if (!patterns.TryGetValue(pattern, out var colors))
 				{
-					if (mi.m_strMenuNameInColorSet != null)
+					try
 					{
-						mi.m_strMenuNameInColorSet = mi.m_strMenuNameInColorSet.Replace("*", ".*");
-						mi.m_listColorSet = SceneEditInstance.m_dicColor[mi.m_eColorSetMPN].FindAll(i => new Regex(mi.m_strMenuNameInColorSet).IsMatch(i.m_strMenuFileName));
+						var regex = new Regex(pattern);
+						colors = candidates.FindAll(item => regex.IsMatch(item.m_strMenuFileName));
 					}
-					else
+					catch (ArgumentException error)
 					{
-						mi.m_listColorSet = SceneEditInstance.m_dicColor[mi.m_eColorSetMPN];
+						PLogger.LogWarning($"Invalid color pattern in {mi.m_strMenuFileName}: {error.Message}");
+						colors = new List<SMenuItem>();
 					}
+					patterns.Add(pattern, colors);
 				}
-				if (0.5f < UnityEngine.Time.realtimeSinceStartup - time)
+				// Filtered lists can be modified by other plugins after initialization.
+				mi.m_listColorSet = new List<SMenuItem>(colors);
+				if (BreakInterval.Value < UnityEngine.Time.realtimeSinceStartup - time)
 				{
 					yield return null;
 					time = UnityEngine.Time.realtimeSinceStartup;
