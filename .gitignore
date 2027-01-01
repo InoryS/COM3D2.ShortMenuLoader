@@ -361,3 +361,10 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Release packaging output (scripts/package.py)
+dist/
+_ci_tools/
+release-notes.md
+__pycache__/
+*.pyc

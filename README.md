@@ -32,14 +32,17 @@ Choose one DLL for your game and place it in `BepInEx/plugins`. Remove the previ
 | COM3D2 2.x, Unity 5.6 | `COM3D2-Release` | `COM3D2/net35/COM3D2.ShortMenuLoader.Plugin.dll` |
 | COM3D2.5 3.x, Unity 2022.3 | `COM3D25_UNITY_2022-Release` | `COM3D25/net48/COM3D25.ShortMenuLoader.Plugin.dll` |
 
-ShortMenuVanillaDatabase, Maid Loader and ShortStartLoader are optional. When available, the loader uses Maid Loader’s full-path snapshot and shares it with the initial ShortStartLoader 1.4.x legacy scan. The game supplies Newtonsoft.Json. COM3D2 2.x also needs the .NET 3.5 Task Parallel Library in `BepInEx/plugins/System.Threading.dll`.
+ShortMenuVanillaDatabase, Maid Loader and ShortStartLoader are optional. When available, the loader uses Maid Loader’s full-path snapshot and shares it with the initial ShortStartLoader 1.4.x legacy scan. The game supplies Newtonsoft.Json. COM3D2 2.x also needs the .NET 3.5 Task Parallel Library in `BepInEx/plugins/System.Threading.dll` (included in the COM3D2 release archive).
 
 On the first editor visit the plugin builds `BepInEx/cache/ShortMenuLoaderCache.names.v4.json` from the menu files. The cache uses enum names and validates the chosen path, size and UTC modification time. Each subsequent visit reuses validated records while the Mod directory and filesystem snapshot remain current.
 
-Open `COM3D2.ShortMenuLoader.Plugin.slnx` or run the following command from the repository root with the .NET 10 SDK or later. Set the game root properties to your own installations. Each edition also has a `-Debug` configuration. Plain `Release` builds both editions.
+Open `COM3D2.ShortMenuLoader.Plugin.slnx` or run the following commands from the repository root with the .NET 10 SDK or later. A game installation is not required to build: the project references the matching Newtonsoft.Json (10.0.0.0 for COM3D2, 13.0.0.0 for COM3D2.5) and the .NET 3.5 Task Parallel Library from NuGet. Each edition also has a `-Debug` configuration. Plain `Release` builds both editions.
 
 ```powershell
-dotnet build COM3D2.ShortMenuLoader.Plugin.slnx -c Release -p:COM3D2Root="D:/Games/COM3D2" -p:COM3D25Root="D:/Games/COM3D2_5"
+dotnet build COM3D2.ShortMenuLoader.Plugin.slnx -c COM3D2-Release
+dotnet build COM3D2.ShortMenuLoader.Plugin.slnx -c COM3D25_UNITY_2022-Release
 ```
+
+GitHub Actions builds both editions on every push and pull request. Pushing a `v*` tag such as `v1.8.0` publishes release zips; the tag must match the `PluginVersion` constant in `ShortMenuLoader.cs`, which is the single source of the version.
 
 The configuration option `Add 10,000 to Mod Item Priority` puts Mod items after the standard items. Duplicate menu names keep the first path encountered. The log includes the duplicate count and up to five examples.

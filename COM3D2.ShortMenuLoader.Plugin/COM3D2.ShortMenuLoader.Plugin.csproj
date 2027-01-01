@@ -19,26 +19,29 @@
     <DefineConstants Condition="'$(BuildType)' == 'Debug'">$(DefineConstants);DEBUG</DefineConstants>
     <AssemblyName>$(Game).ShortMenuLoader.Plugin</AssemblyName>
     <OutputPath>bin/$(BuildType)/$(Game)/</OutputPath>
-    <GameRoot Condition="'$(Game)' == 'COM3D2'">$(COM3D2Root)</GameRoot>
-    <GameRoot Condition="'$(Game)' == 'COM3D25'">$(COM3D25Root)</GameRoot>
-    <PluginDir Condition="'$(PluginDir)' == ''">$(GameRoot)/BepInEx/plugins</PluginDir>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" />
-    <Reference Include="Newtonsoft.Json" HintPath="$(GameRoot)/COM3D2x64_Data/Managed/Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>
+  <!-- 编译时绑定各 Unity 运行时实际携带的 Newtonsoft.Json 版本（COM3D2 是 10.0.0.0，COM3D2.5 是 13.0.0.0），
+       不依赖本机游戏目录，CI 也能直接编；运行期由游戏提供同名同版本程序集，所以不复制到输出。
+       Compile against the Newtonsoft.Json version each Unity runtime ships (10.0.0.0 for COM3D2,
+       13.0.0.0 for COM3D2.5) so CI can build without a game install; the game supplies it at runtime. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net35'">
     <PackageReference Include="COM3D2.GameLibs" Version="2.46.1-r.0" IncludeAssets="compile" />
     <PackageReference Include="UnityEngine.Modules" Version="5.6.4" IncludeAssets="compile" />
-    <Reference Include="System.Threading" HintPath="$(PluginDir)/System.Threading.dll" Private="false" />
+    <!-- 只用于编译期绑定游戏自带的 10.0.0.0，不随包分发；审计告警针对运行期，这里不适用 -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" IncludeAssets="compile" NoWarn="NU1903" />
+    <!-- net35 没有 Task，游戏和 BepInEx 都不带 TPL，发布包会带上包内的 System.Threading.dll -->
+    <PackageReference Include="TaskParallelLibrary" Version="1.0.2856" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="COM3D2.GameLibs" Version="3.46.1-r.0" IncludeAssets="compile" />
     <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" IncludeAssets="compile" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" IncludeAssets="compile" />
   </ItemGroup>
   <Target Name="ValidateBuild" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('$(GameRoot)/COM3D2x64_Data/Managed/Newtonsoft.Json.dll')" Text="Set COM3D2Root and COM3D25Root to the corresponding game installations." />
     <Error Condition="'$(PluginVersion)' == ''" Text="Missing PluginVersion in ShortMenuLoader.cs" />
     <Error Condition="'$(BuildType)' == '' or '$(Game)' == ''" Text="Unknown game configuration $(Configuration)" />
   </Target>

@@ -1,0 +1,48 @@
+name: Build
+
+on:
+  push:
+    branches: [ "master", "main" ]
+  pull_request:
+    branches: [ "master", "main" ]
+
+# 同一分支/PR 只保留最新一次构建，连续 push 时把排队的旧构建取消
+# Keep only the latest build per branch/PR, cancel the queued ones on rapid pushes
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.x'
+
+      - name: Build COM3D2 (Unity 5.6.4, net35)
+        run: dotnet build COM3D2.ShortMenuLoader.Plugin.slnx -c COM3D2-Release
+
+      - name: Publish Artifact (COM3D2)
+        uses: actions/upload-artifact@v7
+        with:
+          name: COM3D2.ShortMenuLoader.Plugin
+          path: COM3D2.ShortMenuLoader.Plugin/bin/Release/COM3D2/**/COM3D2.ShortMenuLoader.Plugin.dll
+          if-no-files-found: error
+
+      - name: Build COM3D2.5 (Unity 2022.3, net48)
+        run: dotnet build COM3D2.ShortMenuLoader.Plugin.slnx -c COM3D25_UNITY_2022-Release
+
+      - name: Publish Artifact (COM3D2.5)
+        uses: actions/upload-artifact@v7
+        with:
+          name: COM3D25.ShortMenuLoader.Plugin
+          path: COM3D2.ShortMenuLoader.Plugin/bin/Release/COM3D25/**/COM3D25.ShortMenuLoader.Plugin.dll
+          if-no-files-found: error
