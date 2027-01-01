@@ -49,15 +49,38 @@ namespace ShortMenuLoader.Loaders
 			});
 		}
 
+		private static readonly object WriteLock = new object();
+		private static Dictionary<string, MenuStub> _pending;
+		private static volatile bool _retryWrite;
+
 		private static void SaveCache(Dictionary<string, MenuStub> cache)
 		{
+			// Workers build a fresh dictionary. A pending writer owns an immutable snapshot.
+			System.Threading.Interlocked.Exchange(ref _pending, cache);
+			_retryWrite = false;
 			Task.Factory.StartNew(() =>
 			{
-				try
+				lock (WriteLock)
 				{
-					using (var writer = File.CreateText(CacheFile)) CreateSerializer().Serialize(writer, cache);
+					if (!ReferenceEquals(cache, _pending)) return;
+					var timer = Stopwatch.StartNew();
+					var temporary = CacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+					try
+					{
+						using (var writer = File.CreateText(temporary)) CreateSerializer().Serialize(writer, cache);
+						if (File.Exists(CacheFile)) File.Replace(temporary, CacheFile, null);
+						else File.Move(temporary, CacheFile);
+						System.Threading.Interlocked.CompareExchange(ref _pending, null, cache);
+						ShortMenuLoader.PLogger.LogInfo($"Menu cache saved in {timer.ElapsedMilliseconds} ms");
+					}
+					catch (Exception error)
+					{
+						_retryWrite = true;
+						ShortMenuLoader.PLogger.LogWarning($"Cache write failed, retrying on next edit: {error.Message}");
+						try { File.Delete(temporary); }
+						catch (Exception cleanup) { ShortMenuLoader.PLogger.LogWarning(cleanup.Message); }
+					}
 				}
-				catch (Exception error) { ShortMenuLoader.PLogger.LogWarning(error); }
 			});
 		}
 
@@ -111,7 +134,7 @@ namespace ShortMenuLoader.Loaders
 			var resumed = wait.ElapsedMilliseconds;
 			if (worker.IsFaulted) throw worker.Exception;
 			_cache = next;
-			SaveCache(next);
+			if (hits != previous.Count || hits != next.Count || _retryWrite) SaveCache(next);
 			while (GameMain.Instance.CharacterMgr.IsBusy()) yield return null;
 			ShortMenuLoader.PLogger.LogInfo($"Menu worker: cache wait={cacheWait} ms, scan/parse={workerEnd - cacheWait} ms, resume={resumed - workerEnd} ms, hits={hits}, parsed={next.Count - hits}");
 			foreach (var pair in next)
