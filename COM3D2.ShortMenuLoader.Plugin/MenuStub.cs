@@ -2,6 +2,7 @@ using System;
 
 namespace ShortMenuLoader
 {
+	// Enum values are stored by name because MPN numbering differs between game builds.
 	public class MenuStub
 	{
 		public string Name { get; set; }

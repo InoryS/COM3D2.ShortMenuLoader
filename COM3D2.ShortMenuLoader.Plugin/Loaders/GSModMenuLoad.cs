@@ -19,12 +19,19 @@ namespace ShortMenuLoader.Loaders
 		public static bool DictionaryBuilt;
 		private static readonly Dictionary<string, MemoryStream> FilesToRead = new Dictionary<string, MemoryStream>();
 
-		private static readonly string CacheFile = BepInEx.Paths.CachePath + "\\ShortMenuLoaderCache.v2.json";
+		private static readonly string CacheFile = BepInEx.Paths.CachePath + "\\ShortMenuLoaderCache.names.v3.json";
 		private static bool _cacheLoadDone;
 		private static Dictionary<string, MenuStub> _menuCache = new Dictionary<string, MenuStub>();
 
 
 		private static int _mutexTimeoutCounter;
+
+		private static JsonSerializer CreateSerializer()
+		{
+			var serializer = new JsonSerializer();
+			serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter { AllowIntegerValues = false });
+			return serializer;
+		}
 
 		public static IEnumerator LoadCache(int retry = 0)
 		{
@@ -37,7 +44,7 @@ namespace ShortMenuLoader.Loaders
 					using (var reader = File.OpenText(CacheFile))
 					using (var json = new JsonTextReader(reader))
 					{
-						_menuCache = JsonSerializer.CreateDefault().Deserialize<Dictionary<string, MenuStub>>(json)
+						_menuCache = CreateSerializer().Deserialize<Dictionary<string, MenuStub>>(json)
 							?? new Dictionary<string, MenuStub>();
 					}
 				}
@@ -83,7 +90,7 @@ namespace ShortMenuLoader.Loaders
 
 				using (var writer = File.CreateText(CacheFile))
 				{
-					JsonSerializer.CreateDefault().Serialize(writer, _menuCache);
+					CreateSerializer().Serialize(writer, _menuCache);
 				}
 
 				ShortMenuLoader.PLogger.LogDebug("Finished cleaning and saving the mod cache...");
@@ -547,7 +554,7 @@ namespace ShortMenuLoader.Loaders
 			var text6 = string.Empty;
 			var text7 = string.Empty;
 
-			var cacheEntry = new MenuStub { MultiColorId = mi.m_pcMultiColorID };
+			var cacheEntry = new MenuStub { MultiColorId = mi.m_pcMultiColorID, Category = mi.m_mpn, ColorSetMpn = mi.m_eColorSetMPN };
 
 			try
 			{
