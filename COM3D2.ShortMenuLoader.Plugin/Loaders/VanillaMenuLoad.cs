@@ -128,7 +128,6 @@ namespace ShortMenuLoader.Loaders
 				}
 			}
 
-			ShortMenuLoader.ThreadsDone++;
 			ShortMenuLoader.PLogger.LogInfo($"Vanilla menus finished loading at: {ShortMenuLoader.WatchOverall.Elapsed}. "
 			+ ($"We also spent {waitOnKiss.Elapsed} waiting for an unmodified database to finish loading..."));
 		}

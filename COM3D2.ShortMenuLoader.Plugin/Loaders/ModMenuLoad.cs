@@ -33,16 +33,7 @@ namespace ShortMenuLoader.Loaders
 				yield return new WaitUntil(() => loaderWorker.IsCompleted);
 			}
 
-			if (loaderWorker.IsFaulted)
-			{
-				ShortMenuLoader.PLogger.LogWarning($"Worker task failed due to an unexpected error! SceneEditInstance is considered a full failure: {loaderWorker.Exception?.InnerException?.Message}\n{loaderWorker.Exception.InnerException.StackTrace}\n\nwe will try restarting the load task...");
-
-				yield return new WaitForSecondsRealtime(2);
-
-				ShortMenuLoader.SceneEditInstance.StartCoroutine(ModMenuLoadStart(menuList, menuGroupMemberDic));
-
-				yield break;
-			}
+			if (loaderWorker.IsFaulted) throw loaderWorker.Exception;
 
 			foreach (var kv in modIconLoads)
 			{
@@ -65,43 +56,13 @@ namespace ShortMenuLoader.Loaders
 
 			foreach (var mi2 in modIconLoads.Keys)
 			{
-				//AccessTools.Method(typeof(SceneEdit), "AddMenuItemToList").Invoke(ShortMenuLoader.@this, new object[] { mi2 });
-				ShortMenuLoader.SceneEditInstance.AddMenuItemToList(mi2);
-				//this.AddMenuItemToList(mi2);
-				menuList.Add(mi2);
-				if (!ShortMenuLoader.SceneEditInstance.m_menuRidDic.ContainsKey(mi2.m_nMenuFileRID))
-				{
-					ShortMenuLoader.SceneEditInstance.m_menuRidDic.Add(mi2.m_nMenuFileRID, mi2);
-				}
-				else
-				{
-					ShortMenuLoader.SceneEditInstance.m_menuRidDic[mi2.m_nMenuFileRID] = mi2;
-				}
-				//string parentMenuName = AccessTools.Method(typeof(SceneEdit), "GetParentMenuFileName").Invoke(ShortMenuLoader.@this, new object[] { mi2 }) as string;
-				var parentMenuName = SceneEdit.GetParentMenuFileName(mi2);
-				//string parentMenuName = SceneEdit.GetParentMenuFileName(mi2);
-				if (!string.IsNullOrEmpty(parentMenuName))
-				{
-					var hashCode = parentMenuName.GetHashCode();
-					if (!menuGroupMemberDic.ContainsKey(hashCode))
-					{
-						menuGroupMemberDic.Add(hashCode, new List<int>());
-					}
-					menuGroupMemberDic[hashCode].Add(mi2.m_strMenuFileName.ToLower().GetHashCode());
-				}
-				else if (mi2.m_strCateName.IndexOf("set_", StringComparison.Ordinal) != -1 && mi2.m_strMenuFileName.IndexOf("_del", StringComparison.Ordinal) == -1)
-				{
-					mi2.m_bGroupLeader = true;
-					mi2.m_listMember = new List<SceneEdit.SMenuItem> { mi2 };
-				}
-
+				ShortMenuLoader.AddMenu(mi2, menuList, menuGroupMemberDic);
 				if (ShortMenuLoader.BreakInterval.Value < Time.realtimeSinceStartup - ShortMenuLoader.Time)
 				{
 					yield return null;
 					ShortMenuLoader.Time = Time.realtimeSinceStartup;
 				}
 			}
-			ShortMenuLoader.ThreadsDone++;
 			ShortMenuLoader.PLogger.LogInfo($".Mods finished loading at: {ShortMenuLoader.WatchOverall.Elapsed}");
 		}
 

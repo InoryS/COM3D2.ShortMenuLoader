@@ -6,7 +6,8 @@ namespace ShortMenuLoader
 	public class MenuStub
 	{
 		public string Name { get; set; }
-		public string SourceArc { get; set; }
+		public string SourcePath { get; set; }
+		public long Length { get; set; }
 		public string Icon { get; set; }
 		public string Description { get; set; }
 

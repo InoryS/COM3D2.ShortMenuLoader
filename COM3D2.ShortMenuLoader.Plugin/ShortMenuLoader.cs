@@ -44,7 +44,6 @@ namespace ShortMenuLoader
 
 		public static Stopwatch WatchOverall = new Stopwatch();
 		public static ConfigEntry<float> BreakInterval;
-		public static ConfigEntry<int> TimeoutLimit;
 		public static ConfigEntry<bool> ChangeModPriority;
 		public static ConfigEntry<bool> PutMenuFileNameInItemDescription;
 		public static ConfigEntry<bool> UseIconPreloader;
@@ -59,11 +58,10 @@ namespace ShortMenuLoader
 			_harmony = Harmony.CreateAndPatchAll(typeof(ShortMenuLoader));
 			_harmony.PatchAll(typeof(BackgroundIconLoader));
 
-			PlugInstance.StartCoroutine(GsModMenuLoad.LoadCache());
+			GsModMenuLoad.LoadCache();
 
 			BreakInterval = Config.Bind("General", "Time Between Breaks in Seconds", 0.5f, "The break interval is the time between each break that the co-routine takes where it returns processing back to the main thread. After one frame, processing is given back to the co-routine. Higher values can help with low-end processing times but can cause instability if set too high. If after all of this you're still confused, leave it alone.");
 
-			TimeoutLimit = Config.Bind("General", "Mutex Timeout Limit", 50000, "The time in milliseconds to wait for a mutex to unlock before declaring it stalled and restarting the work task. Raise this if you're getting erroneous timed out waiting for mutex errors. Higher values are perfectly safe but you'll be waiting around longer if an error really does occur and the mutex never unlocks. Values below the default are not recommended, this can and will cause errors.");
 			ChangeModPriority = Config.Bind("General", "Add 10,000 to Mod Item Priority", false, "SceneEditInstance option simply adds 10,000 priority to all mod items loaded. Handy if you don't want mod items mix and matching with vanilla stuff or appearing before the remove button.");
 
 			PutMenuFileNameInItemDescription = Config.Bind("General", "Append Menu file Names to Descriptions", false, "SceneEditInstance option appends menu file names to the descriptions of the items. Useful for modders or for users looking to take out certain mods. Will not work if activated when already in edit mode.");
@@ -127,16 +125,10 @@ namespace ShortMenuLoader
 
 			PLogger.LogInfo($"Files began loading at: {WatchOverall.Elapsed}");
 
-			//These coroutines hold the loading code for each type of item related file.
-			PlugInstance.StartCoroutine(GsModMenuLoad.GsMenuLoadStart(menuList, menuGroupMemberDic));
-			PlugInstance.StartCoroutine(ModMenuLoad.ModMenuLoadStart(menuList, menuGroupMemberDic));
-			PlugInstance.StartCoroutine(VanillaMenuLoad.VanillaMenuLoadStart(menuList, menuGroupMemberDic));
-
-			//In a sorta async fashion, while the threads are no complete, the coroutine will pass on processing to someone else.
-			while (ThreadsDone != 3)
-			{
-				yield return null;
-			}
+			SceneEditInstance.StartCoroutine(RunLoader(GsModMenuLoad.GsMenuLoadStart(menuList, menuGroupMemberDic)));
+			SceneEditInstance.StartCoroutine(RunLoader(ModMenuLoad.ModMenuLoadStart(menuList, menuGroupMemberDic)));
+			SceneEditInstance.StartCoroutine(RunLoader(VanillaMenuLoad.VanillaMenuLoadStart(menuList, menuGroupMemberDic)));
+			while (ThreadsDone < 3) yield return null;
 
 			PLogger.LogInfo($"All loaders finished at: {WatchOverall.Elapsed}.");
 
@@ -153,6 +145,47 @@ namespace ShortMenuLoader
 			}
 
 			PLogger.LogInfo($"Loading completely done at: {WatchOverall.Elapsed}.");
+		}
+
+		private static IEnumerator RunLoader(IEnumerator loader)
+		{
+			while (true)
+			{
+				try
+				{
+					if (!loader.MoveNext()) break;
+				}
+				catch (Exception error)
+				{
+					PLogger.LogError(error);
+					break;
+				}
+				yield return loader.Current;
+			}
+			ThreadsDone++;
+		}
+
+		internal static void AddMenu(SMenuItem item, List<SMenuItem> items, Dictionary<int, List<int>> groups)
+		{
+			try
+			{
+				SceneEditInstance.AddMenuItemToList(item);
+				items.Add(item);
+				SceneEditInstance.m_menuRidDic[item.m_nMenuFileRID] = item;
+				var parent = SceneEdit.GetParentMenuFileName(item);
+				if (!string.IsNullOrEmpty(parent))
+				{
+					var id = parent.GetHashCode();
+					if (!groups.TryGetValue(id, out var members)) groups.Add(id, members = new List<int>());
+					members.Add(item.m_nMenuFileRID);
+				}
+				else if (item.m_strCateName.Contains("set_") && !item.m_strMenuFileName.Contains("_del"))
+				{
+					item.m_bGroupLeader = true;
+					item.m_listMember = new List<SMenuItem> { item };
+				}
+			}
+			catch (Exception error) { PLogger.LogError($"Failed to add {item.m_strMenuFileName}: {error}"); }
 		}
 
 		private static HashSet<List<SMenuItem>> _sortedColors;
