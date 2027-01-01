@@ -162,6 +162,7 @@ namespace ShortMenuLoader.Loaders
 				{
 					foreach (var s in FilesDictionary.Keys)
 					{
+						if (IsVariant(s)) continue;
 						try
 						{
 							if (_menuCache.ContainsKey(s.ToLower()))
@@ -441,15 +442,16 @@ namespace ShortMenuLoader.Loaders
 			}
 		}
 
+		private static bool IsVariant(string name)
+		{
+			return name.Contains("_zurashi") || name.Contains("_mekure");
+		}
+
 		public static bool GetMenuItemSetUp(SceneEdit.SMenuItem mi, string fStrMenuFileName, out string iconTex)
 		{
 			iconTex = null;
 
-			if (fStrMenuFileName.Contains("_zurashi"))
-			{
-				return false;
-			}
-			if (fStrMenuFileName.Contains("_mekure"))
+			if (IsVariant(fStrMenuFileName))
 			{
 				return false;
 			}
