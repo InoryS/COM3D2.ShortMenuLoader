@@ -16,16 +16,9 @@ namespace ShortMenuLoader.Loaders
 			while (!database.JobFinished()) yield return null;
 			wait.Stop();
 			var files = ModFiles.Current;
-			if (!ReferenceEquals(files, _files) || files == null || !ReferenceEquals(GameUty.FileSystem, _archive))
-			{
-				_icons.Clear();
-				_files = files;
-				_archive = GameUty.FileSystem;
-			}
 			var mode = ShortMenuLoader.SceneEditInstance.modeType;
 			var cafe = mode == SceneEdit.ModeType.MaidCafe || mode == SceneEdit.ModeType.MaidCafeAfter;
 			var count = database.GetDataSize();
-			var checks = 0;
 			for (var index = 0; index < count; index++)
 			{
 				if (Time.realtimeSinceStartup - ShortMenuLoader.Time >= ShortMenuLoader.BreakInterval.Value)
@@ -43,27 +36,16 @@ namespace ShortMenuLoader.Loaders
 					var item = new SceneEdit.SMenuItem { m_strMenuFileName = name, m_nMenuFileRID = name.GetHashCode() };
 					ReadCurrentRow(item, out var icon);
 					if (item.m_bMan || string.IsNullOrEmpty(item.m_strMenuName)) continue;
-					if (!string.IsNullOrEmpty(icon))
-					{
-						if (!_icons.TryGetValue(icon, out var exists))
-						{
-							exists = GameUty.FileSystem.IsExistentFile(icon);
-							_icons.Add(icon, exists);
-							checks++;
-						}
-						if (exists) BackgroundIconLoader.RegisterRidIcon(item.m_nMenuFileRID, icon);
-					}
+					// Match ReadMenuItemDataFromNative. Texture resolution and the default
+					// icon belong to the scene cache, even when the archive lookup misses.
+					if (!string.IsNullOrEmpty(icon)) BackgroundIconLoader.RegisterRidIcon(item.m_nMenuFileRID, icon);
 					if (ShortMenuLoader.SceneEditInstance.editItemTextureCache.IsRegister(item.m_nMenuFileRID))
 						ShortMenuLoader.AddMenu(item, menuList, menuGroupMemberDic);
 				}
 				catch (Exception error) { ShortMenuLoader.PLogger.LogError($"Vanilla menu {name}: {error}"); }
 			}
-			ShortMenuLoader.PLogger.LogInfo($"Vanilla: {count} rows, {checks} icon queries, database wait {wait.ElapsedMilliseconds} ms, finished at {ShortMenuLoader.WatchOverall.Elapsed}");
+			ShortMenuLoader.PLogger.LogInfo($"Vanilla: {count} rows, database wait {wait.ElapsedMilliseconds} ms, finished at {ShortMenuLoader.WatchOverall.Elapsed}");
 		}
-
-		private static readonly Dictionary<string, bool> _icons = new Dictionary<string, bool>();
-		private static ModFiles _files;
-		private static object _archive;
 
 		private static void ReadCurrentRow(SceneEdit.SMenuItem mi, out string iconStr)
 		{
