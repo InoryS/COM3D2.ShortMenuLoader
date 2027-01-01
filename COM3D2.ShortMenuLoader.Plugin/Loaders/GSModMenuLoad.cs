@@ -16,10 +16,11 @@ namespace ShortMenuLoader.Loaders
 		private static Task<Dictionary<string, MenuStub>> _initialCache;
 		private static Dictionary<string, MenuStub> _cache;
 		private static ModFiles _validated;
+		private static List<KeyValuePair<string, string>> _failed;
 
 		private static JsonSerializer CreateSerializer()
 		{
-			var serializer = new JsonSerializer();
+			var serializer = new JsonSerializer { CheckAdditionalContent = true };
 			serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter { AllowIntegerValues = false });
 			return serializer;
 		}
@@ -98,20 +99,26 @@ namespace ShortMenuLoader.Loaders
 			var cacheWait = wait.ElapsedMilliseconds;
 			var previous = _cache;
 			var next = previous;
-			if (ReferenceEquals(_validated, snapshot) && snapshot.IsCurrent)
+			var sameSnapshot = ReferenceEquals(_validated, snapshot) && snapshot.IsCurrent;
+			if (sameSnapshot && _failed.Count == 0)
 			{
 				if (_retryWrite) SaveCache(next);
 				ShortMenuLoader.PLogger.LogInfo($"Reusing {next.Count} validated menus");
 			}
 			else
 			{
-				next = new Dictionary<string, MenuStub>(previous.Count);
-				int hits = 0;
-				var complete = true;
+				// Retry unreadable entries without re-statting every successful menu. Never mutate
+				// the previous dictionary since an asynchronous writer can still be using it.
+				var failures = new List<KeyValuePair<string, string>>();
+				var retry = _failed;
+				var hits = sameSnapshot ? previous.Count : 0;
 				long workerEnd = 0;
 				var worker = Task.Factory.StartNew(() =>
 				{
-					foreach (var pair in files)
+					next = sameSnapshot ? new Dictionary<string, MenuStub>(previous) : new Dictionary<string, MenuStub>(previous.Count);
+					IEnumerable<KeyValuePair<string, string>> pending = files;
+					if (sameSnapshot) pending = retry;
+					foreach (var pair in pending)
 					{
 						var name = pair.Key;
 						if (IsVariant(name) || name.StartsWith("mod_", StringComparison.Ordinal)) continue;
@@ -126,11 +133,11 @@ namespace ShortMenuLoader.Loaders
 								next.Add(name, stub);
 								hits++;
 							}
-							else if (!ReadMenu(next, name, pair.Value, modified, length)) complete = false;
+							else if (!ReadMenu(next, name, pair.Value, modified, length)) failures.Add(pair);
 						}
 						catch (Exception error)
 						{
-							complete = false;
+							failures.Add(pair);
 							ShortMenuLoader.PLogger.LogWarning($"Skipping {pair.Value}: {error.Message}");
 						}
 					}
@@ -140,9 +147,10 @@ namespace ShortMenuLoader.Loaders
 				var resumed = wait.ElapsedMilliseconds;
 				if (worker.IsFaulted) throw worker.Exception;
 				_cache = next;
-				_validated = complete && snapshot.IsCurrent ? snapshot : null;
+				_failed = failures;
+				_validated = snapshot.IsCurrent ? snapshot : null;
 				if (hits != previous.Count || hits != next.Count || _retryWrite) SaveCache(next);
-				ShortMenuLoader.PLogger.LogInfo($"Menu worker: cache wait={cacheWait} ms, scan/parse={workerEnd - cacheWait} ms, resume={resumed - workerEnd} ms, hits={hits}, parsed={next.Count - hits}");
+				ShortMenuLoader.PLogger.LogInfo($"Menu worker: cache wait={cacheWait} ms, scan/parse={workerEnd - cacheWait} ms, resume={resumed - workerEnd} ms, hits={hits}, parsed={next.Count - hits}, failed={failures.Count}, session={sameSnapshot}");
 			}
 			while (GameMain.Instance.CharacterMgr.IsBusy()) yield return null;
 			foreach (var pair in next)
