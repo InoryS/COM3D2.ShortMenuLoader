@@ -72,7 +72,7 @@ namespace ShortMenuLoader
 
 		// Maid Loader 1.5.1 publishes a whole Directory.GetFiles array on startup and RefreshMod.
 		// Its QuickMod collection is separate and must never replace the standard Mod tree.
-		private static string[] MaidPaths(out object quickMod)
+		internal static string[] MaidPaths(out object quickMod)
 		{
 			quickMod = null;
 			try
@@ -93,6 +93,8 @@ namespace ShortMenuLoader
 				return null;
 			}
 		}
+
+		internal static bool UnchangedSinceStartup => CheckForChanges() && _revision == 0;
 
 		internal static System.Collections.IEnumerator Prepare()
 		{

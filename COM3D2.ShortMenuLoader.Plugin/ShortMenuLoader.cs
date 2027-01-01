@@ -20,6 +20,7 @@ using static SceneEdit;
 namespace ShortMenuLoader
 {
 	[BepInPlugin(GUID, Name, PluginVersion)]
+	[BepInDependency("ShortStartLoader", BepInDependency.DependencyFlags.SoftDependency)]
 	[BepInDependency("ShortMenuVanillaDatabase", BepInDependency.DependencyFlags.SoftDependency)]
 	internal class ShortMenuLoader : BaseUnityPlugin
 	{
@@ -57,6 +58,7 @@ namespace ShortMenuLoader
 			_harmony.PatchAll(typeof(BackgroundIconLoader));
 
 			ModFiles.Watch();
+			LegacyIndex.Install(_harmony);
 			GsModMenuLoad.LoadCache();
 
 			BreakInterval = Config.Bind("General", "Time Between Breaks in Seconds", 0.5f, "The break interval is the time between each break that the co-routine takes where it returns processing back to the main thread. After one frame, processing is given back to the co-routine. Higher values can help with low-end processing times but can cause instability if set too high. If after all of this you're still confused, leave it alone.");
