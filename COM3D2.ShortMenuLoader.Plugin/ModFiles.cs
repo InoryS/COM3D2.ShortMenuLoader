@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Threading;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -13,7 +13,7 @@ namespace ShortMenuLoader
 	internal sealed class ModFiles
 	{
 		private static readonly string Root = Path.Combine(Paths.GameRootPath, "Mod");
-		private static FileSystemWatcher _watcher;
+		private static IntPtr _notification;
 		private static int _revision;
 		private static ModFiles _last;
 		private static object _fileSystem;
@@ -23,45 +23,51 @@ namespace ShortMenuLoader
 		internal readonly Dictionary<string, string> Menus = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		internal readonly List<string> Packages = new List<string>();
 
+		// Unity 5 Mono implements FileSystemWatcher by periodically walking the entire tree.
+		// A Win32 change notification coalesces events and needs no thread or polling scan.
+		[DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+		private static extern IntPtr FindFirstChangeNotificationW(string path, bool subtree, NotifyFilters filters);
+
+		[DllImport("kernel32.dll")]
+		private static extern bool FindNextChangeNotification(IntPtr notification);
+
+		[DllImport("kernel32.dll")]
+		private static extern bool FindCloseChangeNotification(IntPtr notification);
+
+		[DllImport("kernel32.dll")]
+		private static extern uint WaitForSingleObject(IntPtr handle, uint timeout);
+
 		internal static void Watch()
 		{
-			if (!Directory.Exists(Root)) return;
+			if (Environment.OSVersion.Platform != PlatformID.Win32NT || !Directory.Exists(Root)) return;
 			try
 			{
-				_watcher = new FileSystemWatcher(Root)
-				{
-					IncludeSubdirectories = true,
-					NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size
-				};
-				_watcher.Created += Changed;
-				_watcher.Deleted += Changed;
-				_watcher.Changed += Changed;
-				_watcher.Renamed += Changed;
-				_watcher.Error += (sender, args) =>
-				{
-					Interlocked.Increment(ref _revision);
-					_watchFailed = true;
-				};
-				_watcher.EnableRaisingEvents = true;
+				_notification = FindFirstChangeNotificationW(Root, true,
+					NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size);
+				if (_notification == new IntPtr(-1)) _notification = IntPtr.Zero;
 			}
 			catch (Exception error)
 			{
-				Stop();
 				ShortMenuLoader.PLogger.LogWarning("Using fresh Mod scans: " + error.Message);
 			}
 		}
 
-		private static volatile bool _watchFailed;
-
-		private static void Changed(object sender, FileSystemEventArgs args)
+		private static bool CheckForChanges()
 		{
-			Interlocked.Increment(ref _revision);
+			if (_notification == IntPtr.Zero) return false;
+			const uint timeout = 258;
+			var state = WaitForSingleObject(_notification, 0);
+			if (state == timeout) return true;
+			_revision++;
+			if (state == 0 && FindNextChangeNotification(_notification)) return true;
+			Stop();
+			return false;
 		}
 
 		internal static void Stop()
 		{
-			_watcher?.Dispose();
-			_watcher = null;
+			if (_notification != IntPtr.Zero) FindCloseChangeNotification(_notification);
+			_notification = IntPtr.Zero;
 		}
 
 		// Maid Loader 1.5.1 publishes a whole Directory.GetFiles array on startup and RefreshMod.
@@ -90,9 +96,9 @@ namespace ShortMenuLoader
 
 		internal static System.Collections.IEnumerator Prepare()
 		{
-			var version = Interlocked.CompareExchange(ref _revision, 0, 0);
+			var watch = CheckForChanges();
+			var version = _revision;
 			var paths = MaidPaths(out var quick);
-			var watch = _watcher != null && !_watchFailed;
 			var same = ReferenceEquals(_fileSystem, GameUty.FileSystemMod) && ReferenceEquals(_maidPaths, paths)
 				&& ReferenceEquals(_quickMod, quick);
 			if (watch && same && _last != null && _last._version == version)
@@ -101,7 +107,8 @@ namespace ShortMenuLoader
 				yield break;
 			}
 
-			var shared = watch && version == 0 && (_last == null || !ReferenceEquals(_maidPaths, paths)) ? paths : null;
+			var refreshed = _last != null && !ReferenceEquals(_maidPaths, paths);
+			var shared = watch && version == 0 && (_last == null || refreshed) ? paths : null;
 			_fileSystem = GameUty.FileSystemMod;
 			_maidPaths = paths;
 			_quickMod = quick;
@@ -117,6 +124,8 @@ namespace ShortMenuLoader
 		}
 
 		internal static ModFiles Current => _last;
+
+		internal bool IsCurrent => ReferenceEquals(_last, this) && CheckForChanges() && _version == _revision;
 
 		private ModFiles(int version, string[] paths)
 		{
