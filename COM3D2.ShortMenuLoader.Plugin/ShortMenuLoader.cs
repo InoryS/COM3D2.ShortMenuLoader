@@ -9,6 +9,8 @@ using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
 using MaidStatus;
+using Mono.Cecil.Cil;
+using MonoMod.Cil;
 using ShortMenuLoader.Loaders;
 using static SceneEdit;
 
@@ -88,7 +90,7 @@ namespace ShortMenuLoader
 			__instance.m_uiInfo.text = wrapped;
 		}
 
-		[HarmonyPatch(typeof(SceneEdit), nameof(ItemInfoWnd.Start))]
+		[HarmonyPatch(typeof(SceneEdit), "Start")]
 		[HarmonyPrefix]
 		private static void GetInstance(ref SceneEdit __instance)
 		{
@@ -98,17 +100,33 @@ namespace ShortMenuLoader
 			SceneEditInstance = __instance;
 		}
 
+		// Unity 5 Mono can inline the small iterator factory in Start and bypass
+		// its prefix. Keep the scene argument and the game's StartCoroutine call.
+		[HarmonyPatch(typeof(SceneEdit), "Start")]
+		[HarmonyILManipulator]
+		private static void RedirectMenuCoroutine(ILContext context)
+		{
+			foreach (var instruction in context.Body.Instructions)
+			{
+				if (instruction.OpCode != OpCodes.Call || !(instruction.Operand is Mono.Cecil.MethodReference method)) continue;
+				if (method.FullName != "System.Collections.IEnumerator SceneEdit::InitMenuNative()") continue;
+				instruction.Operand = context.Import(AccessTools.Method(typeof(ShortMenuLoader), nameof(InitMenuNative)));
+				return;
+			}
+			PLogger.LogWarning("SceneEdit.Start has no InitMenuNative call. Using the method prefix only.");
+		}
+
 		[HarmonyPatch(typeof(SceneEdit), nameof(SceneEdit.InitMenuNative))]
 		[HarmonyPrefix]
 		private static bool ReplaceMenuLoad(SceneEdit __instance, ref IEnumerator __result)
 		{
-			SceneEditInstance = __instance;
-			__result = InitMenuNative();
+			__result = InitMenuNative(__instance);
 			return false;
 		}
 
-		private static IEnumerator InitMenuNative()
+		private static IEnumerator InitMenuNative(SceneEdit scene)
 		{
+			SceneEditInstance = scene;
 			var menuList = new List<SMenuItem>();
 			var menuGroupMemberDic = new Dictionary<int, List<int>>();
 
