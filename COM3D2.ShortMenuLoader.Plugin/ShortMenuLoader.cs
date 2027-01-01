@@ -155,6 +155,17 @@ namespace ShortMenuLoader
 			PLogger.LogInfo($"Loading completely done at: {WatchOverall.Elapsed}.");
 		}
 
+		private static HashSet<List<SMenuItem>> _sortedColors;
+
+		[HarmonyPatch(typeof(SMenuItem), nameof(SMenuItem.SortColorItem))]
+		[HarmonyPrefix]
+		private static bool SortOnce(SMenuItem __instance)
+		{
+			if (_sortedColors == null) return true;
+			var colors = __instance.m_listColorSet;
+			return colors != null && colors.Count > 1 && _sortedColors.Add(colors);
+		}
+
 		private static IEnumerator FixedInitMenu(List<SMenuItem> menuList, IDictionary<int, SMenuItem> menuRidDic, Dictionary<int, List<int>> menuGroupMemberDic)
 		{
 			var watch = Stopwatch.StartNew();
@@ -251,10 +262,19 @@ namespace ShortMenuLoader
 
 			var costume = SceneEditInstance.modeType == ModeType.CostumeEdit;
 			var hideProfile = costume || SceneEditInstance.maid.status.heroineType == HeroineType.Sub || SceneEditInstance.maid.boNPC;
+			_sortedColors = new HashSet<List<SMenuItem>>();
+			try
+			{
+				foreach (var category in listCategory)
+				{
+					category.SortPartsType();
+					category.SortItem();
+				}
+			}
+			finally { _sortedColors = null; }
+
 			foreach (var category in listCategory)
 			{
-				category.SortPartsType();
-				category.SortItem();
 				switch (category.m_eCategory)
 				{
 					case SceneEditInfo.EMenuCategory.プロフィール:
