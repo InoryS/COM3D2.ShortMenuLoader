@@ -15,6 +15,7 @@ namespace ShortMenuLoader.Loaders
 		private static readonly string CacheFile = Path.Combine(BepInEx.Paths.CachePath, "ShortMenuLoaderCache.names.v3.json");
 		private static Task<Dictionary<string, MenuStub>> _initialCache;
 		private static Dictionary<string, MenuStub> _cache;
+		private static ModFiles _validated;
 
 		private static JsonSerializer CreateSerializer()
 		{
@@ -25,6 +26,7 @@ namespace ShortMenuLoader.Loaders
 
 		internal static void LoadCache()
 		{
+			_validated = null;
 			_initialCache = Task.Factory.StartNew(() =>
 			{
 				var timer = Stopwatch.StartNew();
@@ -84,7 +86,8 @@ namespace ShortMenuLoader.Loaders
 
 		public static IEnumerator GsMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic)
 		{
-			var files = ModFiles.Current.Menus;
+			var snapshot = ModFiles.Current;
+			var files = snapshot.Menus;
 			var wait = Stopwatch.StartNew();
 			if (_initialCache != null)
 			{
@@ -94,39 +97,54 @@ namespace ShortMenuLoader.Loaders
 			}
 			var cacheWait = wait.ElapsedMilliseconds;
 			var previous = _cache;
-			var next = new Dictionary<string, MenuStub>(previous.Count);
-			int hits = 0;
-			long workerEnd = 0;
-			var worker = Task.Factory.StartNew(() =>
+			var next = previous;
+			if (ReferenceEquals(_validated, snapshot) && snapshot.IsCurrent)
 			{
-				foreach (var pair in files)
+				if (_retryWrite) SaveCache(next);
+				ShortMenuLoader.PLogger.LogInfo($"Reusing {next.Count} validated menus");
+			}
+			else
+			{
+				next = new Dictionary<string, MenuStub>(previous.Count);
+				int hits = 0;
+				var complete = true;
+				long workerEnd = 0;
+				var worker = Task.Factory.StartNew(() =>
 				{
-					var name = pair.Key;
-					if (IsVariant(name) || name.StartsWith("mod_", StringComparison.Ordinal)) continue;
-					try
+					foreach (var pair in files)
 					{
-						var info = new FileInfo(pair.Value);
-						var modified = info.LastWriteTimeUtc;
-						var length = info.Length;
-						if (previous.TryGetValue(name, out var stub) && stub != null && stub.DateModified == modified
-							&& stub.Length == length && string.Equals(stub.SourcePath, pair.Value, StringComparison.Ordinal))
+						var name = pair.Key;
+						if (IsVariant(name) || name.StartsWith("mod_", StringComparison.Ordinal)) continue;
+						try
 						{
-							next.Add(name, stub);
-							hits++;
+							var info = new FileInfo(pair.Value);
+							var modified = info.LastWriteTimeUtc;
+							var length = info.Length;
+							if (previous.TryGetValue(name, out var stub) && stub != null && stub.DateModified == modified
+								&& stub.Length == length && string.Equals(stub.SourcePath, pair.Value, StringComparison.Ordinal))
+							{
+								next.Add(name, stub);
+								hits++;
+							}
+							else if (!ReadMenu(next, name, pair.Value, modified, length)) complete = false;
 						}
-						else ReadMenu(next, name, pair.Value, modified, length);
+						catch (Exception error)
+						{
+							complete = false;
+							ShortMenuLoader.PLogger.LogWarning($"Skipping {pair.Value}: {error.Message}");
+						}
 					}
-					catch (Exception error) { ShortMenuLoader.PLogger.LogWarning($"Skipping {pair.Value}: {error.Message}"); }
-				}
-				workerEnd = wait.ElapsedMilliseconds;
-			});
-			while (!worker.IsCompleted) yield return null;
-			var resumed = wait.ElapsedMilliseconds;
-			if (worker.IsFaulted) throw worker.Exception;
-			_cache = next;
-			if (hits != previous.Count || hits != next.Count || _retryWrite) SaveCache(next);
+					workerEnd = wait.ElapsedMilliseconds;
+				});
+				while (!worker.IsCompleted) yield return null;
+				var resumed = wait.ElapsedMilliseconds;
+				if (worker.IsFaulted) throw worker.Exception;
+				_cache = next;
+				_validated = complete && snapshot.IsCurrent ? snapshot : null;
+				if (hits != previous.Count || hits != next.Count || _retryWrite) SaveCache(next);
+				ShortMenuLoader.PLogger.LogInfo($"Menu worker: cache wait={cacheWait} ms, scan/parse={workerEnd - cacheWait} ms, resume={resumed - workerEnd} ms, hits={hits}, parsed={next.Count - hits}");
+			}
 			while (GameMain.Instance.CharacterMgr.IsBusy()) yield return null;
-			ShortMenuLoader.PLogger.LogInfo($"Menu worker: cache wait={cacheWait} ms, scan/parse={workerEnd - cacheWait} ms, resume={resumed - workerEnd} ms, hits={hits}, parsed={next.Count - hits}");
 			foreach (var pair in next)
 			{
 				var stub = pair.Value;
