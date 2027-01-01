@@ -274,6 +274,7 @@ namespace ShortMenuLoader
 				}
 			}
 
+			var grouped = watch.ElapsedMilliseconds;
 			var matches = new Dictionary<MPN, Dictionary<string, List<SMenuItem>>>();
 			foreach (var mi in menuList)
 			{
@@ -314,6 +315,7 @@ namespace ShortMenuLoader
 				}
 			}
 
+			var matched = watch.ElapsedMilliseconds;
 			var costume = SceneEditInstance.modeType == ModeType.CostumeEdit;
 			var hideProfile = costume || SceneEditInstance.maid.status.heroineType == HeroineType.Sub || SceneEditInstance.maid.boNPC;
 			_sortedColors = new HashSet<List<SMenuItem>>();
@@ -326,6 +328,7 @@ namespace ShortMenuLoader
 				}
 			}
 			finally { _sortedColors = null; }
+			var sorted = watch.ElapsedMilliseconds;
 
 			foreach (var category in listCategory)
 			{
@@ -352,9 +355,8 @@ namespace ShortMenuLoader
 			}
 			SceneEditInstance.UpdatePanel_Category();
 
-			PLogger.LogInfo($"FixedInitMenu done in {watch.Elapsed}");
-
-			//AccessTools.Method(typeof(SceneEdit), "UpdatePanel_Category").Invoke(@this, null);
+			PLogger.LogInfo($"FixedInitMenu done in {watch.Elapsed} (groups={grouped} ms, colors={matched - grouped} ms, " +
+				$"sort={sorted - matched} ms, panel={watch.ElapsedMilliseconds - sorted} ms)");
 		}
 	}
 }
