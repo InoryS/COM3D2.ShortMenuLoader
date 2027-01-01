@@ -28,7 +28,8 @@ namespace ShortMenuLoader.Loaders
 		private static ModFiles _source;
 		private static List<Package> _packages;
 
-		public static IEnumerator ModMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic)
+		public static IEnumerator ModMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic,
+			Func<bool> canRegister = null)
 		{
 			var snapshot = ModFiles.Current;
 			var packages = _packages;
@@ -52,6 +53,7 @@ namespace ShortMenuLoader.Loaders
 			}
 			else ShortMenuLoader.PLogger.LogInfo($"Reusing {packages.Count} MOD packages");
 
+			while (canRegister != null && !canRegister()) yield return null;
 			while (GameMain.Instance.CharacterMgr.IsBusy()) yield return null;
 			foreach (var package in packages)
 			{

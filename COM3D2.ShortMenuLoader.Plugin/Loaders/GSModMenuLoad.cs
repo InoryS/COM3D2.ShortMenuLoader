@@ -85,7 +85,8 @@ namespace ShortMenuLoader.Loaders
 			});
 		}
 
-		public static IEnumerator GsMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic)
+		public static IEnumerator GsMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic,
+			Func<bool> canRegister = null)
 		{
 			var snapshot = ModFiles.Current;
 			var files = snapshot.Menus;
@@ -152,6 +153,7 @@ namespace ShortMenuLoader.Loaders
 				if (hits != previous.Count || hits != next.Count || _retryWrite) SaveCache(next);
 				ShortMenuLoader.PLogger.LogInfo($"Menu worker: cache wait={cacheWait} ms, scan/parse={workerEnd - cacheWait} ms, resume={resumed - workerEnd} ms, hits={hits}, parsed={next.Count - hits}, failed={failures.Count}, session={sameSnapshot}");
 			}
+			while (canRegister != null && !canRegister()) yield return null;
 			while (GameMain.Instance.CharacterMgr.IsBusy()) yield return null;
 			foreach (var pair in next)
 			{

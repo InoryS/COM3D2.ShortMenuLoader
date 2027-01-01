@@ -138,21 +138,29 @@ namespace ShortMenuLoader
 			//We set time so the co-routines to be called can coordinate themselves.
 			Time = UnityEngine.Time.realtimeSinceStartup;
 
-			//Setting threads back to 0 in-case last load had a higher number.
 			ThreadsDone = 0;
 			yield return SceneEditInstance.StartCoroutine(ModFiles.Prepare());
 			SceneEditInstance.InitCategoryList();
 
 			PLogger.LogInfo($"Files began loading at: {WatchOverall.Elapsed}");
 
-			if (ModFiles.Current != null)
+			// Prepare files concurrently but register in SceneEdit order. Equal-priority
+			// items and RID collisions must not depend on which worker finishes first.
+			var vanillaDone = false;
+			var menusDone = false;
+			var packagesDone = false;
+			var hasMods = ModFiles.Current != null;
+			if (hasMods)
 			{
-				SceneEditInstance.StartCoroutine(RunLoader(GsModMenuLoad.GsMenuLoadStart(menuList, menuGroupMemberDic)));
-				SceneEditInstance.StartCoroutine(RunLoader(ModMenuLoad.ModMenuLoadStart(menuList, menuGroupMemberDic)));
+				var menus = GsModMenuLoad.GsMenuLoadStart(menuList, menuGroupMemberDic, () => vanillaDone);
+				var packages = ModMenuLoad.ModMenuLoadStart(menuList, menuGroupMemberDic, () => vanillaDone && menusDone);
+				scene.StartCoroutine(RunLoader(menus, () => menusDone = true));
+				scene.StartCoroutine(RunLoader(packages, () => packagesDone = true));
 			}
 			else ThreadsDone = 2;
-			SceneEditInstance.StartCoroutine(RunLoader(VanillaMenuLoad.VanillaMenuLoadStart(menuList, menuGroupMemberDic)));
-			while (ThreadsDone < 3) yield return null;
+			var vanilla = VanillaMenuLoad.VanillaMenuLoadStart(menuList, menuGroupMemberDic);
+			scene.StartCoroutine(RunLoader(vanilla, () => vanillaDone = true));
+			while (!vanillaDone || (hasMods && (!menusDone || !packagesDone))) yield return null;
 
 			PLogger.LogInfo($"All loaders finished at: {WatchOverall.Elapsed}.");
 
@@ -171,7 +179,7 @@ namespace ShortMenuLoader
 			PLogger.LogInfo($"Loading completely done at: {WatchOverall.Elapsed}.");
 		}
 
-		private static IEnumerator RunLoader(IEnumerator loader)
+		private static IEnumerator RunLoader(IEnumerator loader, Action onComplete)
 		{
 			while (true)
 			{
@@ -187,6 +195,7 @@ namespace ShortMenuLoader
 				yield return loader.Current;
 			}
 			ThreadsDone++;
+			onComplete();
 		}
 
 		internal static void AddMenu(SMenuItem item, List<SMenuItem> items, Dictionary<int, List<int>> groups)
