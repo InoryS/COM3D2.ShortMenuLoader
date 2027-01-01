@@ -16,6 +16,8 @@ namespace ShortMenuLoader
 
 		[JsonProperty(Required = Required.Always)]
 		public MPN Category { get; set; }
+		[JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+		public string CustomCategory { get; set; }
 
 		[JsonProperty(Required = Required.Always)]
 		public MPN ColorSetMpn { get; set; }

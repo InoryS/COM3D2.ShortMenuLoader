@@ -163,7 +163,7 @@ namespace ShortMenuLoader.Loaders
 					m_nMenuFileRID = pair.Key.GetHashCode(),
 					m_strMenuName = stub.Name ?? string.Empty,
 					m_strInfo = stub.Description ?? string.Empty,
-					m_strCateName = stub.Category.ToString(),
+					m_strCateName = stub.CustomCategory ?? stub.Category.ToString(),
 					m_mpn = stub.Category,
 					m_eColorSetMPN = stub.ColorSetMpn,
 					m_strMenuNameInColorSet = stub.ColorSetMenu,
@@ -277,16 +277,19 @@ namespace ShortMenuLoader.Loaders
 
 								case "category" when stringList.Length > 1:
 									{
-										var strCateName = stringList[1].ToLower();
+										var strCateName = stringList[1].ToLowerInvariant();
 
 										try
 										{
-											cacheEntry.Category = (MPN)Enum.Parse(typeof(MPN), strCateName);
+											cacheEntry.Category = (MPN)Enum.Parse(typeof(MPN), strCateName, true);
+											cacheEntry.CustomCategory = null;
 										}
-										catch
+										catch (ArgumentException)
 										{
-											ShortMenuLoader.PLogger.LogWarning("There is no category called (カテゴリがありません。): " + stringList[1] + " @ " + fStrMenuFileName);
-											return false;
+											// Match SceneEdit for custom categories supplied by other plugins.
+											cacheEntry.Category = MPN.null_mpn;
+											cacheEntry.CustomCategory = strCateName;
+											ShortMenuLoader.PLogger.LogWarning($"Unknown category {strCateName} in {fStrMenuFileName}");
 										}
 
 										break;
@@ -299,13 +302,11 @@ namespace ShortMenuLoader.Loaders
 									{
 										try
 										{
-											cacheEntry.ColorSetMpn = (MPN)Enum.Parse(typeof(MPN), stringList[1].ToLower());
+											cacheEntry.ColorSetMpn = (MPN)Enum.Parse(typeof(MPN), stringList[1], true);
 										}
 										catch
 										{
-											ShortMenuLoader.PLogger.LogWarning("There is no category called(カテゴリがありません。): " + stringList[1] + " @ " + fStrMenuFileName);
-
-											return false;
+											ShortMenuLoader.PLogger.LogWarning($"Unknown color category {stringList[1]} in {fStrMenuFileName}");
 										}
 										if (stringList.Length >= 3)
 										{
@@ -331,9 +332,8 @@ namespace ShortMenuLoader.Loaders
 											}
 											catch
 											{
-												ShortMenuLoader.PLogger.LogError("無限色IDがありません。(The following free color ID does not exist: )" + text10 + " @ " + fStrMenuFileName);
-
-												return false;
+												ShortMenuLoader.PLogger.LogWarning($"Unknown color ID {text10} in {fStrMenuFileName}");
+												pcMultiColorId = MaidParts.PARTS_COLOR.NONE;
 											}
 											cacheEntry.MultiColorId = pcMultiColorId;
 										}
