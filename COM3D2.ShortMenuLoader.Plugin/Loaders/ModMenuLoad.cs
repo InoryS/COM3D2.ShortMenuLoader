@@ -95,7 +95,7 @@ namespace ShortMenuLoader.Loaders
 
 			try
 			{
-				using (var fileStream = File.OpenRead(fStrModFileName))
+				using (var fileStream = File.OpenRead(ModFiles.ReadPath(fStrModFileName)))
 				using (var binaryReader = new BinaryReader(fileStream, Encoding.UTF8))
 				{
 					var text = binaryReader.ReadString();

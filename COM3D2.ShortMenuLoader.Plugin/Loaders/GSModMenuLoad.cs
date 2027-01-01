@@ -124,7 +124,7 @@ namespace ShortMenuLoader.Loaders
 						if (IsVariant(name) || name.StartsWith("mod_", StringComparison.Ordinal)) continue;
 						try
 						{
-							var info = new FileInfo(pair.Value);
+							var info = new FileInfo(ModFiles.ReadPath(pair.Value));
 							var modified = info.LastWriteTimeUtc;
 							var length = info.Length;
 							if (previous.TryGetValue(name, out var stub) && stub != null && stub.DateModified == modified
@@ -205,7 +205,7 @@ namespace ShortMenuLoader.Loaders
 				cacheEntry.DateModified = modified;
 				cacheEntry.SourcePath = path;
 				cacheEntry.Length = length;
-				using (var binaryReader = new BinaryReader(File.OpenRead(path), Encoding.UTF8))
+				using (var binaryReader = new BinaryReader(File.OpenRead(ModFiles.ReadPath(path)), Encoding.UTF8))
 				{
 					var text = binaryReader.ReadString();
 

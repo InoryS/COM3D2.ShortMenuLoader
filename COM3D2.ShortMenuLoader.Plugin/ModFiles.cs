@@ -127,6 +127,17 @@ namespace ShortMenuLoader
 
 		internal static ModFiles Current => _last;
 
+		// Unity's Windows Mono can enumerate a long path and still fail to stat or open it.
+		// Keep the original spelling for priority, cache keys and diagnostics.
+		internal static string ReadPath(string path)
+		{
+			if (path.Length < 260 || Path.DirectorySeparatorChar != '\\') return path;
+			var windows = path.Replace('/', '\\');
+			if (windows.StartsWith(@"\\?\", StringComparison.Ordinal) || windows.StartsWith(@"\\.\", StringComparison.Ordinal)) return windows;
+			if (windows.StartsWith(@"\\", StringComparison.Ordinal)) return @"\\?\UNC\" + windows.Substring(2);
+			return windows[1] == ':' && windows[2] == '\\' ? @"\\?\" + windows : path;
+		}
+
 		internal bool IsCurrent => ReferenceEquals(_last, this) && CheckForChanges() && _version == _revision;
 
 		private ModFiles(int version, string[] paths)
