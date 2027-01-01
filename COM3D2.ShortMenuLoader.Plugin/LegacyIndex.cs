@@ -1,11 +1,13 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Threading;
 using BepInEx;
 using BepInEx.Bootstrap;
 using HarmonyLib;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using MonoMod.Cil;
 
 namespace ShortMenuLoader
 {
@@ -27,7 +29,7 @@ namespace ShortMenuLoader
 				var build = index?.GetMethod("Build", BindingFlags.Static | BindingFlags.NonPublic, null,
 					new[] { typeof(FileSystemWindows), typeof(string), typeof(bool) }, null);
 				if (build == null) return;
-				harmony.Patch(build, transpiler: new HarmonyMethod(typeof(LegacyIndex), nameof(ReplaceScan)));
+				harmony.CreateProcessor(build).AddILManipulator(AccessTools.Method(typeof(LegacyIndex), nameof(ReplaceScan))).Patch();
 				harmony.PatchAll(typeof(LegacyIndex));
 			}
 			catch (Exception error)
@@ -49,14 +51,20 @@ namespace ShortMenuLoader
 		[HarmonyFinalizer]
 		private static void Release() => Interlocked.Exchange(ref _startupFiles, null);
 
-		private static IEnumerable<CodeInstruction> ReplaceScan(IEnumerable<CodeInstruction> instructions)
+		private static void ReplaceScan(ILContext context)
 		{
-			var scan = AccessTools.Method(typeof(Directory), nameof(Directory.GetFiles),
-				new[] { typeof(string), typeof(string), typeof(SearchOption) });
-			var code = new List<CodeInstruction>(instructions);
-			var calls = code.FindAll(instruction => instruction.Calls(scan));
-			if (calls.Count == 1) calls[0].operand = AccessTools.Method(typeof(LegacyIndex), nameof(GetFiles));
-			return code;
+			// A HarmonyX transpiler round trip can retarget the native try/finally's
+			// leave to the start of the legacy branch. Preserve the original control
+			// flow and exception regions by changing just the existing call operand.
+			Instruction scan = null;
+			foreach (var instruction in context.Body.Instructions)
+			{
+				if (instruction.OpCode != OpCodes.Call || !(instruction.Operand is MethodReference method)) continue;
+				if (method.FullName != "System.String[] System.IO.Directory::GetFiles(System.String,System.String,System.IO.SearchOption)") continue;
+				if (scan != null) return;
+				scan = instruction;
+			}
+			if (scan != null) scan.Operand = context.Import(AccessTools.Method(typeof(LegacyIndex), nameof(GetFiles)));
 		}
 
 		private static string[] GetFiles(string root, string pattern, SearchOption option)
