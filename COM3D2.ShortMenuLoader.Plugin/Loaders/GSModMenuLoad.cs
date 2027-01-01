@@ -12,8 +12,6 @@ namespace ShortMenuLoader.Loaders
 {
 	internal class GsModMenuLoad
 	{
-		internal static Dictionary<string, string> FilesDictionary;
-		public static bool DictionaryBuilt;
 		private static readonly string CacheFile = Path.Combine(BepInEx.Paths.CachePath, "ShortMenuLoaderCache.names.v3.json");
 		private static Task<Dictionary<string, MenuStub>> _initialCache;
 		private static Dictionary<string, MenuStub> _cache;
@@ -86,15 +84,7 @@ namespace ShortMenuLoader.Loaders
 
 		public static IEnumerator GsMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic)
 		{
-			var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-			foreach (var path in ShortMenuLoader.FilesInModFolder)
-			{
-				if (!path.EndsWith(".menu", StringComparison.OrdinalIgnoreCase)) continue;
-				var name = Path.GetFileName(path).ToLower();
-				if (!files.ContainsKey(name)) files.Add(name, path);
-			}
-			FilesDictionary = files;
-			DictionaryBuilt = true;
+			var files = ModFiles.Current.Menus;
 			var wait = Stopwatch.StartNew();
 			if (_initialCache != null)
 			{

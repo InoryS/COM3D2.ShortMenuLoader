@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -16,9 +15,10 @@ namespace ShortMenuLoader.Loaders
 		{
 			var modIconLoads = new Dictionary<SceneEdit.SMenuItem, byte[]>();
 
+			var packages = ModFiles.Current.Packages;
 			var loaderWorker = Task.Factory.StartNew(() =>
 			{
-				foreach (var mod in ShortMenuLoader.FilesInModFolder.Where(t => t.ToLower().EndsWith(".mod")))
+				foreach (var mod in packages)
 				{
 					var mi2 = new SceneEdit.SMenuItem();
 					if (InitModMenuItemScript(mi2, mod, out var icon))

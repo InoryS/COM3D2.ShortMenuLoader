@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Security;
 using System.Security.Permissions;
 using System.Text.RegularExpressions;
@@ -38,7 +37,6 @@ namespace ShortMenuLoader
 
 		public static float Time;
 		public static int ThreadsDone;
-		internal static string[] FilesInModFolder;
 
 		public static BepInEx.Logging.ManualLogSource PLogger;
 
@@ -58,6 +56,7 @@ namespace ShortMenuLoader
 			_harmony = Harmony.CreateAndPatchAll(typeof(ShortMenuLoader));
 			_harmony.PatchAll(typeof(BackgroundIconLoader));
 
+			ModFiles.Watch();
 			GsModMenuLoad.LoadCache();
 
 			BreakInterval = Config.Bind("General", "Time Between Breaks in Seconds", 0.5f, "The break interval is the time between each break that the co-routine takes where it returns processing back to the main thread. After one frame, processing is given back to the co-routine. Higher values can help with low-end processing times but can cause instability if set too high. If after all of this you're still confused, leave it alone.");
@@ -68,6 +67,8 @@ namespace ShortMenuLoader
 
 			UseIconPreloader = Config.Bind("General", "Whether to use the IconPreloader for mod files.", true, "In some users with weaker computers, this can cause massive slowdowns or ram over-usage. For these users, it might be more desirable to leave this off.");
 		}
+		private void OnDestroy() => ModFiles.Stop();
+
 		//Slightly out of scope but it serves to accomadate placing menu paths in descriptions. Silly kiss.
 		[HarmonyPatch(typeof(ItemInfoWnd), nameof(ItemInfoWnd.Open))]
 		[HarmonyPostfix]
@@ -116,17 +117,17 @@ namespace ShortMenuLoader
 
 			//Setting threads back to 0 in-case last load had a higher number.
 			ThreadsDone = 0;
-			//Calling it directly after threads are refixed. It'll load the directory in the background while other things load.
-			//Temporarily disabled. It's a wittle buggy.
-
-			FilesInModFolder = Directory.GetFiles(Paths.GameRootPath + "\\Mod", "*.*", SearchOption.AllDirectories);
-
+			yield return SceneEditInstance.StartCoroutine(ModFiles.Prepare());
 			SceneEditInstance.InitCategoryList();
 
 			PLogger.LogInfo($"Files began loading at: {WatchOverall.Elapsed}");
 
-			SceneEditInstance.StartCoroutine(RunLoader(GsModMenuLoad.GsMenuLoadStart(menuList, menuGroupMemberDic)));
-			SceneEditInstance.StartCoroutine(RunLoader(ModMenuLoad.ModMenuLoadStart(menuList, menuGroupMemberDic)));
+			if (ModFiles.Current != null)
+			{
+				SceneEditInstance.StartCoroutine(RunLoader(GsModMenuLoad.GsMenuLoadStart(menuList, menuGroupMemberDic)));
+				SceneEditInstance.StartCoroutine(RunLoader(ModMenuLoad.ModMenuLoadStart(menuList, menuGroupMemberDic)));
+			}
+			else ThreadsDone = 2;
 			SceneEditInstance.StartCoroutine(RunLoader(VanillaMenuLoad.VanillaMenuLoadStart(menuList, menuGroupMemberDic)));
 			while (ThreadsDone < 3) yield return null;
 

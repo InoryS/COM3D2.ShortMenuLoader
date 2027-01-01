@@ -85,15 +85,10 @@ namespace ShortMenuLoader.Loaders
 				}
 			}
 
-			if (GsModMenuLoad.DictionaryBuilt == false)
-			{
-				yield return new WaitUntil(() => GsModMenuLoad.DictionaryBuilt);
-			}
-
 			foreach (var mi in filesToLoad.Keys)
 			{
 				//Added the CRC checks to make this plug compatible with 3.xx
-				if (!mi.m_bMan && !mi.m_strMenuFileName.Contains("_crc") && !mi.m_strMenuFileName.Contains("crc_") && !GsModMenuLoad.FilesDictionary.ContainsKey(mi.m_strMenuFileName) && ShortMenuLoader.SceneEditInstance.editItemTextureCache.IsRegister(mi.m_nMenuFileRID))
+				if (!mi.m_bMan && !mi.m_strMenuFileName.Contains("_crc") && !mi.m_strMenuFileName.Contains("crc_") && ModFiles.Current?.Menus.ContainsKey(mi.m_strMenuFileName) != true && ShortMenuLoader.SceneEditInstance.editItemTextureCache.IsRegister(mi.m_nMenuFileRID))
 				{
 					ShortMenuLoader.SceneEditInstance.AddMenuItemToList(mi);
 
