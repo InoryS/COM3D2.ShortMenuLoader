@@ -156,7 +156,7 @@ namespace ShortMenuLoader.Loaders
 			foreach (var pair in next)
 			{
 				var stub = pair.Value;
-				if (stub.ManMenu || string.IsNullOrEmpty(stub.Icon)) continue;
+				if (stub.ManMenu) continue;
 				var item = new SceneEdit.SMenuItem
 				{
 					m_strMenuFileName = pair.Key,
@@ -176,7 +176,8 @@ namespace ShortMenuLoader.Loaders
 					item.m_strInfo += "\n\n" + pair.Key;
 				if (ShortMenuLoader.ChangeModPriority.Value)
 					item.m_fPriority = 10000 + (item.m_fPriority <= 0 ? 1 : item.m_fPriority);
-				BackgroundIconLoader.RegisterRidIcon(item.m_nMenuFileRID, stub.Icon);
+				// SceneEdit.SMenuItem.m_texIconRef falls back to notex.tex for unregistered icons.
+				if (!string.IsNullOrEmpty(stub.Icon)) BackgroundIconLoader.RegisterRidIcon(item.m_nMenuFileRID, stub.Icon);
 				ShortMenuLoader.AddMenu(item, menuList, menuGroupMemberDic);
 				if (Time.realtimeSinceStartup - ShortMenuLoader.Time >= ShortMenuLoader.BreakInterval.Value)
 				{
