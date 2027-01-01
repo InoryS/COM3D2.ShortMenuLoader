@@ -30,7 +30,7 @@ namespace ShortMenuLoader
 		public const string GUID = "org.krypto5863.com3d2.shortmenuloader";
 #endif
 		public const string Name = "ShortMenuLoader";
-		public const string PluginVersion = "1.8.0";
+		public const string PluginVersion = "1.8.1";
 
 		private Harmony _harmony;
 		public static ShortMenuLoader PlugInstance;
