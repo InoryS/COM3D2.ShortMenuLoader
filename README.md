@@ -23,26 +23,23 @@ Changes this big bring some downsides. Luckily, this one has few.
 - ~~Errors may hide: Some errors with menu files will not show anymore on your console. This is due to the multi-threading. However, they may still be available to see. You do need to locate and view your `output_log.txt` to do so though.~~ Corrected sorta. Logging now works properly.
 - Compatibility: Changes this large have some compatibility issues with other plugins of a similar nature or that hook into modified functions. Luckily not many plugins do.
 
-## Usage
-~~SML does not support versions 3.0/CR-Edit of COM! We support the 2.0 branch and the latest R18 English releases. INM may work fine but it may not.~~
-Since version 1.6, SML only supports 3.41+ and english equivalents.
+## Installation and builds for 1.8.0
 
-[COM3D2.API](https://github.com/krypto5863/COM3D2.API) is now required. So make sure you have the latest version before proceeding.
+Choose one DLL for your game and place it in `BepInEx/plugins`. Remove the previous `COM3D2.ShortMenuLoader.dll` when upgrading. Both editions use BepInEx 5.
 
-This plugin is as simple as drop in and play. From the releases section, drop the DLL into `BepinEx/plugins`.
+| Game | Configuration | Release DLL under COM3D2.ShortMenuLoader.Plugin/bin/Release |
+| --- | --- | --- |
+| COM3D2 2.x, Unity 5.6 | `COM3D2-Release` | `COM3D2/net35/COM3D2.ShortMenuLoader.Plugin.dll` |
+| COM3D2.5 3.x, Unity 2022.3 | `COM3D25_UNITY_2022-Release` | `COM3D25/net48/COM3D25.ShortMenuLoader.Plugin.dll` |
 
-The following plugins can and should be removed as they are no longer utilized if SML is installed:
-- QuickEditStart
-- CacheEditMenu
+ShortMenuVanillaDatabase, Maid Loader and ShortStartLoader are optional. When available, the loader uses Maid Loader’s full-path snapshot and shares it with the initial ShortStartLoader 1.4.x legacy scan. The game supplies Newtonsoft.Json. COM3D2 2.x also needs the .NET 3.5 Task Parallel Library in `BepInEx/plugins/System.Threading.dll`.
 
-The first time you enter edit mode will be when a cache is actually built so it will be slower but even then, you may notice an extreme speed difference.
+On the first editor visit the plugin builds `BepInEx/cache/ShortMenuLoaderCache.names.v4.json` from the menu files. The cache uses enum names and validates the chosen path, size and UTC modification time. Each subsequent visit reuses validated records while the Mod directory and filesystem snapshot remain current.
 
-Cache is saved to `BepinEx/config`, it can be deleted if you find it has become corrupt or is presenting an issue, which would be odd and rare.
+Open `COM3D2.ShortMenuLoader.Plugin.slnx` or run the following command from the repository root with the .NET 10 SDK or later. Set the game root properties to your own installations. Each edition also has a `-Debug` configuration. Plain `Release` builds both editions.
 
-Vanilla menus cache is available but optional as it cannot detect when a menu file has changed, it can only detect a difference in `paths.dat` file timestamps. It is disabled by default in the F1 menu (ConfigurationManager) and in the config file. If you have SMVD, the vanilla cache is disabled completely. SMVD already caches vanilla files, so calling for SMVD to give us a file is better.
+```powershell
+dotnet build COM3D2.ShortMenuLoader.Plugin.slnx -c Release -p:COM3D2Root="D:/Games/COM3D2" -p:COM3D25Root="D:/Games/COM3D2_5"
+```
 
-An optional feature was recently added that gave mods +10,000 to priority. This forces all mod icons to appear way after vanilla items, giving you a slightly more organized view.
-
-Duplicates are reported in your console at load time. These are considered bad practice and can slow down load times and cause confusion and bugs. These should be corrected when possible.
-
-Your times may not always be 100% consistent. For one, this will not make vanilla loading THAT much faster. Even with vanilla cache, we still have to wait for an unmodified database to be loaded to even begin loading the vanilla menus. This currently accounts for 70-90% of the delay in most if not all cases. The solution to this problem is SMVD AKA ShortMenuVanillaDatabase which is highly recommended to solve this problem. Without SMVD, said database begins loading as soon as you enter the main menu. As a result, your times can appear to fluctuate wildly, but that's because the database may have loaded earlier or later than you expected. To check this, you can refer to the times posted in your console after load and look for the amount of time spent waiting for the unmodified database to finish.
+The configuration option `Add 10,000 to Mod Item Priority` puts Mod items after the standard items. Duplicate menu names keep the first path encountered. The log includes the duplicate count and up to five examples.
