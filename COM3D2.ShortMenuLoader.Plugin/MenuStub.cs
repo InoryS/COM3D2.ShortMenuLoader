@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace ShortMenuLoader
 {
@@ -9,14 +9,11 @@ namespace ShortMenuLoader
 		public string Icon { get; set; }
 		public string Description { get; set; }
 
-		//[JsonConverter(typeof(StringEnumConverter))]
 		public MPN Category { get; set; }
 
-		//[JsonConverter(typeof(StringEnumConverter))]
 		public MPN ColorSetMpn { get; set; }
 		public string ColorSetMenu { get; set; }
 
-		//[JsonConverter(typeof(StringEnumConverter))]
 		public MaidParts.PARTS_COLOR MultiColorId { get; set; }
 		public bool DelMenu { get; set; }
 		public bool ManMenu { get; set; }

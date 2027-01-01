@@ -1,8 +1,7 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
-using COM3D2API.Utilities;
 using UnityEngine;
 
 namespace ShortMenuLoader.Loaders
@@ -17,7 +16,7 @@ namespace ShortMenuLoader.Loaders
 			//We wait until the manager is not busy because starting work while the manager is busy causes egregious bugs.
 			if (GameMain.Instance.CharacterMgr.IsBusy())
 			{
-				yield return new TimedWaitUntil(() => GameMain.Instance.CharacterMgr.IsBusy() == false, 0.25f);
+				yield return new WaitUntil(() => GameMain.Instance.CharacterMgr.IsBusy() == false);
 			}
 
 			var menuDataBase = GameMain.Instance.MenuDataBase;
@@ -27,7 +26,7 @@ namespace ShortMenuLoader.Loaders
 
 			if (!menuDataBase.JobFinished())
 			{
-				yield return new TimedWaitUntil(() => menuDataBase.JobFinished(), 0.5f);
+				yield return new WaitUntil(() => menuDataBase.JobFinished());
 			}
 
 			waitOnKiss.Stop();
@@ -88,7 +87,7 @@ namespace ShortMenuLoader.Loaders
 
 			if (GsModMenuLoad.DictionaryBuilt == false)
 			{
-				yield return new TimedWaitUntil(() => GsModMenuLoad.DictionaryBuilt, 0.25f);
+				yield return new WaitUntil(() => GsModMenuLoad.DictionaryBuilt);
 			}
 
 			foreach (var mi in filesToLoad.Keys)

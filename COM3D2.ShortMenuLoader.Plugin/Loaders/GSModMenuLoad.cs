@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -7,9 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using COM3D2API.Utilities;
-using MessagePack;
-using MessagePack.Resolvers;
+using Newtonsoft.Json;
 using UnityEngine;
 using TMonitor = System.Threading.Monitor;
 
@@ -21,13 +19,10 @@ namespace ShortMenuLoader.Loaders
 		public static bool DictionaryBuilt;
 		private static readonly Dictionary<string, MemoryStream> FilesToRead = new Dictionary<string, MemoryStream>();
 
-		private static readonly string CacheFile = BepInEx.Paths.CachePath + "\\ShortMenuLoaderCache";
+		private static readonly string CacheFile = BepInEx.Paths.CachePath + "\\ShortMenuLoaderCache.v2.json";
 		private static bool _cacheLoadDone;
 		private static Dictionary<string, MenuStub> _menuCache = new Dictionary<string, MenuStub>();
 
-		private static readonly MessagePackSerializerOptions SerializerOptions = MessagePackSerializerOptions.Standard.WithResolver(
-			ContractlessStandardResolver.Instance
-			);
 
 		private static int _mutexTimeoutCounter;
 
@@ -39,11 +34,12 @@ namespace ShortMenuLoader.Loaders
 			{
 				if (File.Exists(CacheFile))
 				{
-					var jsonString = File.ReadAllBytes(CacheFile);
-
-					var tempDic = MessagePackSerializer.Deserialize<Dictionary<string, MenuStub>>(jsonString, SerializerOptions);//JsonConvert.DeserializeObject<Dictionary<string, MenuStub>>(jsonString);
-
-					_menuCache = tempDic;
+					using (var reader = File.OpenText(CacheFile))
+					using (var json = new JsonTextReader(reader))
+					{
+						_menuCache = JsonSerializer.CreateDefault().Deserialize<Dictionary<string, MenuStub>>(json)
+							?? new Dictionary<string, MenuStub>();
+					}
 				}
 
 				_cacheLoadDone = true;
@@ -85,7 +81,10 @@ namespace ShortMenuLoader.Loaders
 					.Where(k => FilesDictionary.Keys.Contains(k.Key))
 					.ToDictionary(t => t.Key, l => l.Value);
 
-				File.WriteAllBytes(CacheFile, MessagePackSerializer.Serialize(_menuCache, SerializerOptions));
+				using (var writer = File.CreateText(CacheFile))
+				{
+					JsonSerializer.CreateDefault().Serialize(writer, _menuCache);
+				}
 
 				ShortMenuLoader.PLogger.LogDebug("Finished cleaning and saving the mod cache...");
 			});
@@ -341,7 +340,7 @@ namespace ShortMenuLoader.Loaders
 			//We wait until the manager is not busy because starting work while the manager is busy causes egregious bugs.
 			if (!loaderWorker.IsCompleted || GameMain.Instance.CharacterMgr.IsBusy())
 			{
-				yield return new TimedWaitUntil(() => loaderWorker.IsCompleted && GameMain.Instance.CharacterMgr.IsBusy() == false, 0.5f);
+				yield return new WaitUntil(() => loaderWorker.IsCompleted && GameMain.Instance.CharacterMgr.IsBusy() == false);
 			}
 
 			if (loaderWorker.IsFaulted || loaderWorker.IsCanceled)
@@ -548,7 +547,7 @@ namespace ShortMenuLoader.Loaders
 			var text6 = string.Empty;
 			var text7 = string.Empty;
 
-			var cacheEntry = new MenuStub();
+			var cacheEntry = new MenuStub { MultiColorId = mi.m_pcMultiColorID };
 
 			try
 			{
@@ -633,7 +632,6 @@ namespace ShortMenuLoader.Loaders
 									{
 										var strCateName = stringList[1].ToLower();
 										mi.m_strCateName = strCateName;
-										cacheEntry.Category = (MPN)Enum.Parse(typeof(MPN), mi.m_strCateName);
 										try
 										{
 											mi.m_mpn = (MPN)Enum.Parse(typeof(MPN), mi.m_strCateName);

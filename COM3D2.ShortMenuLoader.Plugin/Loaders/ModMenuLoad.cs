@@ -1,11 +1,10 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using COM3D2API.Utilities;
 using UnityEngine;
 
 namespace ShortMenuLoader.Loaders
@@ -81,7 +80,7 @@ namespace ShortMenuLoader.Loaders
 
 			if (!loaderWorker.IsCompleted)
 			{
-				yield return new TimedWaitUntil(() => loaderWorker.IsCompleted, 0.5f);
+				yield return new WaitUntil(() => loaderWorker.IsCompleted);
 			}
 
 			if (loaderWorker.IsFaulted)
@@ -104,7 +103,7 @@ namespace ShortMenuLoader.Loaders
 			//We wait until the manager is not busy because starting work while the manager is busy causes egregious bugs.
 			if (GameMain.Instance.CharacterMgr.IsBusy())
 			{
-				yield return new TimedWaitUntil(() => GameMain.Instance.CharacterMgr.IsBusy() == false, 0.5f);
+				yield return new WaitUntil(() => GameMain.Instance.CharacterMgr.IsBusy() == false);
 			}
 
 			foreach (var mi2 in modIconLoads.Keys)

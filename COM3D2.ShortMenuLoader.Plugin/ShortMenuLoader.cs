@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection.Emit;
 using System.Security;
 using System.Security.Permissions;
 using System.Text.RegularExpressions;
@@ -15,18 +14,23 @@ using ShortMenuLoader.Loaders;
 using static SceneEdit;
 
 [module: UnverifiableCode]
+#if COM3D2
 [assembly: SecurityPermission(SecurityAction.RequestMinimum, SkipVerification = true)]
+#endif
 
 namespace ShortMenuLoader
 {
-	[BepInPlugin(GUID, Name, Version)]
+	[BepInPlugin(GUID, Name, PluginVersion)]
 	[BepInDependency("ShortMenuVanillaDatabase", BepInDependency.DependencyFlags.SoftDependency)]
-	[BepInDependency(COM3D2API.Com3D2Api.PluginGuid)]
 	internal class ShortMenuLoader : BaseUnityPlugin
 	{
+#if COM3D2
+		public const string GUID = "ShortMenuLoader";
+#else
 		public const string GUID = "org.krypto5863.com3d2.shortmenuloader";
+#endif
 		public const string Name = "ShortMenuLoader";
-		public const string Version = "1.7";
+		public const string PluginVersion = "1.8.0";
 
 		private Harmony _harmony;
 		public static ShortMenuLoader PlugInstance;
@@ -93,35 +97,13 @@ namespace ShortMenuLoader
 			SceneEditInstance = __instance;
 		}
 
-		[HarmonyPatch(typeof(SceneEdit), nameof(ItemInfoWnd.Start))]
-		[HarmonyTranspiler]
-		private static IEnumerable<CodeInstruction> Transpiler1(IEnumerable<CodeInstruction> instructions)
+		[HarmonyPatch(typeof(SceneEdit), nameof(SceneEdit.InitMenuNative))]
+		[HarmonyPrefix]
+		private static bool ReplaceMenuLoad(SceneEdit __instance, ref IEnumerator __result)
 		{
-			var customInstruction = new CodeMatcher(instructions)
-			.MatchForward(false,
-			new CodeMatch(OpCodes.Ldarg_0),
-			new CodeMatch(OpCodes.Ldarg_0),
-			new CodeMatch(l => l.opcode == OpCodes.Call && l.Calls(AccessTools.Method(typeof(SceneEdit), nameof(SceneEdit.InitMenuNative)))))
-			.SetAndAdvance(OpCodes.Nop, null)
-			.SetAndAdvance(OpCodes.Nop, null)
-			.SetAndAdvance(OpCodes.Nop, null)
-			.SetAndAdvance(OpCodes.Nop, null)
-			.SetAndAdvance(OpCodes.Nop, null)
-			.Insert(
-			new CodeInstruction(OpCodes.Ldarg_0),
-			new CodeInstruction(OpCodes.Ldarg_0),
-			Transpilers.EmitDelegate<Action<SceneEdit>>(sceneEdit =>
-			{
-				SceneEditInstance = sceneEdit;
-
-				PLogger.LogDebug("Calling your modified CoRoutine");
-				SceneEditInstance.StartCoroutine(InitMenuNative());
-			}),
-			new CodeInstruction(OpCodes.Pop)
-			)
-			.InstructionEnumeration();
-
-			return customInstruction;
+			SceneEditInstance = __instance;
+			__result = InitMenuNative();
+			return false;
 		}
 
 		private static IEnumerator InitMenuNative()
@@ -192,8 +174,8 @@ namespace ShortMenuLoader
 					foreach (var t in keyValuePair.Value)
 					{
 						sMenuItem.m_listMember.Add(menuRidDic[t]);
-						sMenuItem.m_listMember[^1].m_bMember = true;
-						sMenuItem.m_listMember[^1].m_leaderMenu = sMenuItem;
+						sMenuItem.m_listMember[sMenuItem.m_listMember.Count - 1].m_bMember = true;
+						sMenuItem.m_listMember[sMenuItem.m_listMember.Count - 1].m_leaderMenu = sMenuItem;
 					}
 
 					sMenuItem.m_listMember.Sort((x, y) => x.m_fPriority == y.m_fPriority ? 0 :
@@ -230,7 +212,10 @@ namespace ShortMenuLoader
 						m_strCateName = keyValuePair2.Key.ToString(),
 						m_strMenuName = keyValuePair2.Value.m_strBtnPartsTypeName,
 						m_requestNewFace = keyValuePair2.Value.m_requestNewFace,
-						m_requestFBFace = keyValuePair2.Value.m_requestFBFace
+						m_requestFBFace = keyValuePair2.Value.m_requestFBFace,
+#if COM3D25_UNITY_2022
+						m_requestFBCres2Face = keyValuePair2.Value.m_requestFBCres2Face,
+#endif
 					});
 				}
 			}
@@ -263,69 +248,31 @@ namespace ShortMenuLoader
 				}
 			}
 
-			/*I don't really get why they're running three different loops to process the exact same lists? But we're gonna merge that in to save some looping time.
-			//for (int j = 0; j < listCategory.Count; j++)
-			foreach(SceneEdit.SCategory category in listCategory)
+			var costume = SceneEditInstance.modeType == ModeType.CostumeEdit;
+			var hideProfile = costume || SceneEditInstance.maid.status.heroineType == HeroineType.Sub || SceneEditInstance.maid.boNPC;
+			foreach (var category in listCategory)
 			{
 				category.SortPartsType();
-			}
-
-			//for (int k = 0; k < listCategory.Count; k++)
-			foreach (SceneEdit.SCategory category in listCategory)
-			{
 				category.SortItem();
-			}
-			*/
-
-			foreach (var sCategory in listCategory)
-			{
-				sCategory.SortPartsType();
-				sCategory.SortItem();
-				if (sCategory.m_eCategory == SceneEditInfo.EMenuCategory.プリセット || sCategory.m_eCategory == SceneEditInfo.EMenuCategory.ランダム || sCategory.m_eCategory == SceneEditInfo.EMenuCategory.プロフィ\u30FCル || sCategory.m_eCategory == SceneEditInfo.EMenuCategory.ボディ選択 || sCategory.m_eCategory == SceneEditInfo.EMenuCategory.着衣設定)
+				switch (category.m_eCategory)
 				{
-					sCategory.m_isEnabled = true;
-				}
-				else
-				{
-					sCategory.m_isEnabled = false;
-					foreach (var sPartsType in sCategory.m_listPartsType)
-					{
-						if (!sPartsType.m_isEnabled)
-						{
-							continue;
-						}
-						sCategory.m_isEnabled = true;
+					case SceneEditInfo.EMenuCategory.プロフィール:
+						category.m_isEnabled = !hideProfile;
 						break;
-					}
-				}
-			}
-			if (SceneEditInstance.modeType == ModeType.CostumeEdit)
-			{
-				var array = new[]
-				{
-					SceneEditInfo.EMenuCategory.セット,
-					SceneEditInfo.EMenuCategory.プリセット,
-					SceneEditInfo.EMenuCategory.ランダム,
-					SceneEditInfo.EMenuCategory.プロフィ\u30FCル,
-					SceneEditInfo.EMenuCategory.ボディ選択
-				};
-				foreach (var category in array)
-				{
-					var category1 = category;
-					listCategory.Find(c => c.m_eCategory == category1).m_isEnabled = false;
-				}
-			}
-			else if (SceneEditInstance.maid.status.heroineType == HeroineType.Sub || SceneEditInstance.maid.boNPC)
-			{
-				var array3 = new[]
-				{
-					SceneEditInfo.EMenuCategory.プロフィ\u30FCル,
-					SceneEditInfo.EMenuCategory.ボディ選択
-				};
-				foreach (var category in array3)
-				{
-					var category1 = category;
-					listCategory.Find(c => c.m_eCategory == category1).m_isEnabled = false;
+#if COM3D25_UNITY_2022
+					case SceneEditInfo.EMenuCategory.ボディ選択:
+#endif
+					case SceneEditInfo.EMenuCategory.プリセット:
+					case SceneEditInfo.EMenuCategory.ランダム:
+						category.m_isEnabled = !costume;
+						break;
+					case SceneEditInfo.EMenuCategory.着衣設定:
+						category.m_isEnabled = true;
+						break;
+					default:
+						category.m_isEnabled = !(costume && category.m_eCategory == SceneEditInfo.EMenuCategory.セット)
+							&& category.m_listPartsType.Exists(part => part.m_isEnabled);
+						break;
 				}
 			}
 			SceneEditInstance.UpdatePanel_Category();
