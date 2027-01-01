@@ -12,7 +12,7 @@ namespace ShortMenuLoader.Loaders
 {
 	internal class GsModMenuLoad
 	{
-		private static readonly string CacheFile = Path.Combine(BepInEx.Paths.CachePath, "ShortMenuLoaderCache.names.v3.json");
+		private static readonly string CacheFile = Path.Combine(BepInEx.Paths.CachePath, "ShortMenuLoaderCache.names.v4.json");
 		private static Task<Dictionary<string, MenuStub>> _initialCache;
 		private static Dictionary<string, MenuStub> _cache;
 		private static ModFiles _validated;
@@ -161,6 +161,7 @@ namespace ShortMenuLoader.Loaders
 					m_strMenuNameInColorSet = stub.ColorSetMenu,
 					m_pcMultiColorID = stub.MultiColorId,
 					m_boDelOnly = stub.DelMenu,
+					m_collabo = stub.Collabo,
 					m_fPriority = stub.Priority
 				};
 				if (ShortMenuLoader.PutMenuFileNameInItemDescription.Value && !item.m_strInfo.Contains("\n\n" + pair.Key))
@@ -359,6 +360,10 @@ namespace ShortMenuLoader.Loaders
 									}
 								case "saveitem":
 									ShortMenuLoader.PLogger.LogWarning("A saveitem entry exists with nothing set in the field @ " + fStrMenuFileName);
+									break;
+
+								case "collabo":
+									cacheEntry.Collabo = true;
 									break;
 
 								case "unsetitem":

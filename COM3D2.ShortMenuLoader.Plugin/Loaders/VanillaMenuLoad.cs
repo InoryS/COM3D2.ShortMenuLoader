@@ -36,15 +36,13 @@ namespace ShortMenuLoader.Loaders
 				database.SetIndex(index);
 				var name = database.GetMenuFileName();
 				if (string.IsNullOrEmpty(name) || files?.Menus.ContainsKey(name) == true) continue;
-#if COM3D25_UNITY_2022
 				if (name.Contains("_crc") || name.Contains("crc_")) continue;
-#endif
 				if (!cafe && !GameMain.Instance.CharacterMgr.status.IsHavePartsItem(name)) continue;
 				try
 				{
 					var item = new SceneEdit.SMenuItem { m_strMenuFileName = name, m_nMenuFileRID = name.GetHashCode() };
-					ReadMenuItemDataFromNative(item, index, out var icon);
-					if (item.m_bMan) continue;
+					ReadCurrentRow(item, out var icon);
+					if (item.m_bMan || string.IsNullOrEmpty(item.m_strMenuName)) continue;
 					if (!string.IsNullOrEmpty(icon))
 					{
 						if (!_icons.TryGetValue(icon, out var exists))
@@ -67,10 +65,9 @@ namespace ShortMenuLoader.Loaders
 		private static ModFiles _files;
 		private static object _archive;
 
-		public static void ReadMenuItemDataFromNative(SceneEdit.SMenuItem mi, int menuDataBaseIndex, out string iconStr)
+		private static void ReadCurrentRow(SceneEdit.SMenuItem mi, out string iconStr)
 		{
 			var menuDataBase = GameMain.Instance.MenuDataBase;
-			menuDataBase.SetIndex(menuDataBaseIndex);
 			mi.m_strMenuName = menuDataBase.GetMenuName();
 			mi.m_strInfo = menuDataBase.GetItemInfoText();
 			mi.m_mpn = (MPN)menuDataBase.GetCategoryMpn();
@@ -81,12 +78,13 @@ namespace ShortMenuLoader.Loaders
 			mi.m_boDelOnly = menuDataBase.GetBoDelOnly();
 			mi.m_fPriority = menuDataBase.GetPriority();
 			mi.m_bMan = menuDataBase.GetIsMan();
+			mi.m_collabo = menuDataBase.GetIsCollabo();
 			mi.m_bOld = menuDataBase.GetVersion() < 2000;
 			iconStr = menuDataBase.GetIconS();
 
 			if (ShortMenuLoader.PutMenuFileNameInItemDescription.Value)
 			{
-				mi.m_strInfo += $"\n\n{menuDataBase.GetMenuFileName()}";
+				mi.m_strInfo += $"\n\n{mi.m_strMenuFileName}";
 			}
 		}
 	}
