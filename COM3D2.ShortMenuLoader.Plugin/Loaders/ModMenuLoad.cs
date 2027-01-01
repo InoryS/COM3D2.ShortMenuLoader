@@ -11,7 +11,6 @@ namespace ShortMenuLoader.Loaders
 {
 	internal class ModMenuLoad
 	{
-		//private static Dictionary<string, MemoryStream> modFiles = new Dictionary<string, MemoryStream>();
 
 		public static IEnumerator ModMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic)
 		{
@@ -19,42 +18,6 @@ namespace ShortMenuLoader.Loaders
 
 			var loaderWorker = Task.Factory.StartNew(() =>
 			{
-				//Mutex dicLock = new Mutex();
-
-				/*
-				Task servantWorker = Task.Factory.StartNew(new Action(() =>
-				{
-					foreach (string mod in Directory.GetFiles(path + "\\Mod", "*.mod", SearchOption.AllDirectories))
-					{
-						try
-						{
-							if (TMonitor.TryEnter(modFiles, ShortMenuLoader.TimeoutLimit.Value))
-							{
-								try
-								{
-									var bytearray = File.ReadAllBytes(mod);
-									modFiles[mod] = new MemoryStream(bytearray, 0, bytearray.Length, true, true);
-								}
-								finally
-								{
-									TMonitor.Exit(modFiles);
-								}
-							}
-							else
-							{
-								ShortMenuLoader.PLogger.LogError($"Timed out waiting for mutex to allow entry...");
-							}
-						}
-						catch
-						{
-							ShortMenuLoader.PLogger.LogError("Couldn't read .mod file at: " + mod);
-						}
-					}
-
-					ShortMenuLoader.PLogger.LogInfo($"After loading all .mod files, we have allocated: {GC.GetTotalMemory(false) * 0.000001}");
-				}));
-				*/
-
 				foreach (var mod in ShortMenuLoader.FilesInModFolder.Where(t => t.ToLower().EndsWith(".mod")))
 				{
 					var mi2 = new SceneEdit.SMenuItem();
@@ -62,20 +25,7 @@ namespace ShortMenuLoader.Loaders
 					{
 						modIconLoads[mi2] = icon;
 					}
-
-					//modFiles.Remove(mod);
 				}
-
-				/*
-				if (servantWorker.IsFaulted)
-				{
-					ShortMenuLoader.PLogger.LogError($"Servant task failed due to an unexpected error!");
-
-					throw servantWorker.Exception;
-				}
-
-				servantWorker.Dispose();
-				*/
 			});
 
 			if (!loaderWorker.IsCompleted)
@@ -96,8 +46,15 @@ namespace ShortMenuLoader.Loaders
 
 			foreach (var kv in modIconLoads)
 			{
-				kv.Key.m_texIcon = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-				kv.Key.m_texIcon.LoadImage(kv.Value);
+				if (kv.Value == null || kv.Value.Length == 0) continue;
+				var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+				if (texture.LoadImage(kv.Value)) kv.Key.m_texIcon = texture;
+				else UnityEngine.Object.Destroy(texture);
+				if (Time.realtimeSinceStartup - ShortMenuLoader.Time >= ShortMenuLoader.BreakInterval.Value)
+				{
+					yield return null;
+					ShortMenuLoader.Time = Time.realtimeSinceStartup;
+				}
 			}
 
 			//We wait until the manager is not busy because starting work while the manager is busy causes egregious bugs.
@@ -154,7 +111,7 @@ namespace ShortMenuLoader.Loaders
 
 			try
 			{
-				using (var fileStream = new FileStream(fStrModFileName, FileMode.Open))
+				using (var fileStream = File.OpenRead(fStrModFileName))
 				using (var binaryReader = new BinaryReader(fileStream, Encoding.UTF8))
 				{
 					var text = binaryReader.ReadString();
@@ -165,7 +122,7 @@ namespace ShortMenuLoader.Loaders
 						return false;
 					}
 					binaryReader.ReadInt32();
-					var text2 = binaryReader.ReadString();
+					var iconKey = binaryReader.ReadString();
 					binaryReader.ReadString();
 					var strMenuName = binaryReader.ReadString();
 					var strCateName = binaryReader.ReadString();
@@ -191,19 +148,24 @@ namespace ShortMenuLoader.Loaders
 					}
 
 					var s = binaryReader.ReadString();
-					var num2 = binaryReader.ReadInt32();
-					var dictionary = new Dictionary<string, byte[]>();
-
-					for (var i = 0; i < num2; i++)
+					var resourceCount = binaryReader.ReadInt32();
+					if (resourceCount < 0) throw new InvalidDataException("Invalid resource count");
+					for (var i = 0; i < resourceCount; i++)
 					{
 						var key = binaryReader.ReadString();
 						var count = binaryReader.ReadInt32();
-						var value = binaryReader.ReadBytes(count);
-						dictionary.Add(key, value);
+						if (count < 0 || count > fileStream.Length - fileStream.Position)
+							throw new InvalidDataException("Invalid resource length");
+						if (key != iconKey || string.IsNullOrEmpty(iconKey))
+						{
+							fileStream.Seek(count, SeekOrigin.Current);
+							continue;
+						}
+						icon = binaryReader.ReadBytes(count);
+						if (icon.Length != count) throw new EndOfStreamException();
 					}
-
-					binaryReader.Close();
-					fileStream.Close();
+					if (!string.IsNullOrEmpty(iconKey) && icon == null)
+						throw new InvalidDataException("Missing icon " + iconKey);
 
 					mi.m_bMod = true;
 					mi.m_strMenuFileName = Path.GetFileName(fStrModFileName);
@@ -236,14 +198,6 @@ namespace ShortMenuLoader.Loaders
 						}
 					}
 
-					if (!string.IsNullOrEmpty(text2))
-					{
-						//byte[] data = dictionary[text2];
-						icon = dictionary[text2];
-						//mi.m_texIcon = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-						//mi.m_texIcon.LoadImage(data);
-					}
-
 					mi.m_fPriority = 999f;
 
 					using (var stringReader = new StringReader(s))
@@ -256,7 +210,7 @@ namespace ShortMenuLoader.Loaders
 					'\t',
 					' '
 							}, StringSplitOptions.RemoveEmptyEntries);
-							if (array[0] == "テクスチャ変更")
+							if (array.Length > 0 && array[0] == "テクスチャ変更")
 							{
 								var pcMultiColorId = MaidParts.PARTS_COLOR.NONE;
 								if (array.Length == 6)
