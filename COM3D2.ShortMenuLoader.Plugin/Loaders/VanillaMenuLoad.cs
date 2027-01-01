@@ -10,122 +10,62 @@ namespace ShortMenuLoader.Loaders
 	{
 		public static IEnumerator VanillaMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic)
 		{
-			var filesToLoadFromDatabase = new Dictionary<SceneEdit.SMenuItem, int>();
-			var filesToLoad = new Dictionary<SceneEdit.SMenuItem, string>();
-
-			//We wait until the manager is not busy because starting work while the manager is busy causes egregious bugs.
-			if (GameMain.Instance.CharacterMgr.IsBusy())
+			while (GameMain.Instance.CharacterMgr.IsBusy()) yield return null;
+			var database = GameMain.Instance.MenuDataBase;
+			var wait = Stopwatch.StartNew();
+			while (!database.JobFinished()) yield return null;
+			wait.Stop();
+			var files = ModFiles.Current;
+			if (!ReferenceEquals(files, _files) || files == null || !ReferenceEquals(GameUty.FileSystem, _archive))
 			{
-				yield return new WaitUntil(() => GameMain.Instance.CharacterMgr.IsBusy() == false);
+				_icons.Clear();
+				_files = files;
+				_archive = GameUty.FileSystem;
 			}
-
-			var menuDataBase = GameMain.Instance.MenuDataBase;
-			
-			var waitOnKiss = new Stopwatch();
-			waitOnKiss.Start();
-
-			if (!menuDataBase.JobFinished())
+			var mode = ShortMenuLoader.SceneEditInstance.modeType;
+			var cafe = mode == SceneEdit.ModeType.MaidCafe || mode == SceneEdit.ModeType.MaidCafeAfter;
+			var count = database.GetDataSize();
+			var checks = 0;
+			for (var index = 0; index < count; index++)
 			{
-				yield return new WaitUntil(() => menuDataBase.JobFinished());
-			}
-
-			waitOnKiss.Stop();
-			
-			var fileCount = menuDataBase.GetDataSize();
-
-			for (var i = 0; i < fileCount; i++)
-			{
-				menuDataBase.SetIndex(i);
-				var fileName = menuDataBase.GetMenuFileName();
-
-				if (GameMain.Instance.CharacterMgr.status.IsHavePartsItem(fileName))
+				if (Time.realtimeSinceStartup - ShortMenuLoader.Time >= ShortMenuLoader.BreakInterval.Value)
 				{
-					var mi = new SceneEdit.SMenuItem
-					{
-						m_strMenuFileName = fileName,
-						m_nMenuFileRID = fileName.GetHashCode()
-					};
-
-					filesToLoadFromDatabase[mi] = i;
+					yield return null;
+					ShortMenuLoader.Time = Time.realtimeSinceStartup;
 				}
-			}
-
-			foreach (var mi in filesToLoadFromDatabase.Keys)
-			{
+				database.SetIndex(index);
+				var name = database.GetMenuFileName();
+				if (string.IsNullOrEmpty(name) || files?.Menus.ContainsKey(name) == true) continue;
+#if COM3D25_UNITY_2022
+				if (name.Contains("_crc") || name.Contains("crc_")) continue;
+#endif
+				if (!cafe && !GameMain.Instance.CharacterMgr.status.IsHavePartsItem(name)) continue;
 				try
 				{
-					string iconFileName = null;
-
-					if (string.IsNullOrEmpty(mi.m_strMenuName))
+					var item = new SceneEdit.SMenuItem { m_strMenuFileName = name, m_nMenuFileRID = name.GetHashCode() };
+					ReadMenuItemDataFromNative(item, index, out var icon);
+					if (item.m_bMan) continue;
+					if (!string.IsNullOrEmpty(icon))
 					{
-						ReadMenuItemDataFromNative(mi, filesToLoadFromDatabase[mi], out iconFileName);
-					}
-
-					filesToLoad[mi] = null;
-
-					if (!string.IsNullOrEmpty(iconFileName) && GameUty.FileSystem.IsExistentFile(iconFileName))
-					{
-						/*
-						if (SceneEdit.Instance != null)
+						if (!_icons.TryGetValue(icon, out var exists))
 						{
-							SceneEdit.Instance.editItemTextureCache.PreLoadRegister(mi.m_nMenuFileRID, iconFileName);
+							exists = GameUty.FileSystem.IsExistentFile(icon);
+							_icons.Add(icon, exists);
+							checks++;
 						}
-						else
-						{
-							mi.m_texIcon = ImportCM.CreateTexture(iconFileName);
-						}
-						*/
-						//Since Vanilla loader doesn't run threads, it can run just fine on main thread which we've designated as our only thread for adding icons to late loading.
-						BackgroundIconLoader.RegisterRidIcon(mi.m_nMenuFileRID, iconFileName);
+						if (exists) BackgroundIconLoader.RegisterRidIcon(item.m_nMenuFileRID, icon);
 					}
+					if (ShortMenuLoader.SceneEditInstance.editItemTextureCache.IsRegister(item.m_nMenuFileRID))
+						ShortMenuLoader.AddMenu(item, menuList, menuGroupMemberDic);
 				}
-				catch (Exception ex)
-				{
-					ShortMenuLoader.PLogger.LogError(string.Concat("ReadMenuItemDataFromNative Exception(例外):", mi.m_strMenuFileName, "\n\n", ex.Message, " StackTrace／", ex.StackTrace));
-				}
+				catch (Exception error) { ShortMenuLoader.PLogger.LogError($"Vanilla menu {name}: {error}"); }
 			}
-
-			foreach (var mi in filesToLoad.Keys)
-			{
-				//Added the CRC checks to make this plug compatible with 3.xx
-				if (!mi.m_bMan && !mi.m_strMenuFileName.Contains("_crc") && !mi.m_strMenuFileName.Contains("crc_") && ModFiles.Current?.Menus.ContainsKey(mi.m_strMenuFileName) != true && ShortMenuLoader.SceneEditInstance.editItemTextureCache.IsRegister(mi.m_nMenuFileRID))
-				{
-					ShortMenuLoader.SceneEditInstance.AddMenuItemToList(mi);
-
-					menuList.Add(mi);
-
-					ShortMenuLoader.SceneEditInstance.m_menuRidDic[mi.m_nMenuFileRID] = mi;
-					var parentMenuName = SceneEdit.GetParentMenuFileName(mi);
-
-					if (!string.IsNullOrEmpty(parentMenuName))
-					{
-						var hashCode = parentMenuName.GetHashCode();
-						if (!menuGroupMemberDic.ContainsKey(hashCode))
-						{
-							menuGroupMemberDic.Add(hashCode, new List<int>());
-						}
-						menuGroupMemberDic[hashCode].Add(mi.m_strMenuFileName.ToLower().GetHashCode());
-					}
-					else if (mi.m_strCateName.IndexOf("set_", StringComparison.Ordinal) != -1 && mi.m_strMenuFileName.IndexOf("_del", StringComparison.Ordinal) == -1)
-					{
-						mi.m_bGroupLeader = true;
-						mi.m_listMember = new List<SceneEdit.SMenuItem>
-							{
-								mi
-							};
-					}
-
-					if (ShortMenuLoader.BreakInterval.Value < Time.realtimeSinceStartup - ShortMenuLoader.Time)
-					{
-						yield return null;
-						ShortMenuLoader.Time = Time.realtimeSinceStartup;
-					}
-				}
-			}
-
-			ShortMenuLoader.PLogger.LogInfo($"Vanilla menus finished loading at: {ShortMenuLoader.WatchOverall.Elapsed}. "
-			+ ($"We also spent {waitOnKiss.Elapsed} waiting for an unmodified database to finish loading..."));
+			ShortMenuLoader.PLogger.LogInfo($"Vanilla: {count} rows, {checks} icon queries, database wait {wait.ElapsedMilliseconds} ms, finished at {ShortMenuLoader.WatchOverall.Elapsed}");
 		}
+
+		private static readonly Dictionary<string, bool> _icons = new Dictionary<string, bool>();
+		private static ModFiles _files;
+		private static object _archive;
 
 		public static void ReadMenuItemDataFromNative(SceneEdit.SMenuItem mi, int menuDataBaseIndex, out string iconStr)
 		{
