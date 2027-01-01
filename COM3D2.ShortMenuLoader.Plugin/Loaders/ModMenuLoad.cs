@@ -11,64 +11,87 @@ namespace ShortMenuLoader.Loaders
 	internal class ModMenuLoad
 	{
 
+		// Only managed metadata and the embedded icon bytes survive a scene change.
+		private sealed class Package
+		{
+			internal string FileName;
+			internal string Name;
+			internal string Description;
+			internal string CategoryName;
+			internal MPN Category;
+			internal MPN ColorCategory;
+			internal string ColorPattern;
+			internal MaidParts.PARTS_COLOR MultiColor = MaidParts.PARTS_COLOR.NONE;
+			internal byte[] Icon;
+		}
+
+		private static ModFiles _source;
+		private static List<Package> _packages;
+
 		public static IEnumerator ModMenuLoadStart(List<SceneEdit.SMenuItem> menuList, Dictionary<int, List<int>> menuGroupMemberDic)
 		{
-			var modIconLoads = new Dictionary<SceneEdit.SMenuItem, byte[]>();
-
-			var packages = ModFiles.Current.Packages;
-			var loaderWorker = Task.Factory.StartNew(() =>
+			var snapshot = ModFiles.Current;
+			var packages = _packages;
+			if (!ReferenceEquals(snapshot, _source) || !snapshot.IsCurrent)
 			{
-				foreach (var mod in packages)
+				var worker = Task.Factory.StartNew(() =>
 				{
-					var mi2 = new SceneEdit.SMenuItem();
-					if (InitModMenuItemScript(mi2, mod, out var icon))
+					var loaded = new List<Package>(snapshot.Packages.Count);
+					foreach (var path in snapshot.Packages)
 					{
-						modIconLoads[mi2] = icon;
+						var package = new Package();
+						if (ReadPackage(package, path)) loaded.Add(package);
 					}
-				}
-			});
-
-			if (!loaderWorker.IsCompleted)
-			{
-				yield return new WaitUntil(() => loaderWorker.IsCompleted);
+					return loaded;
+				});
+				while (!worker.IsCompleted) yield return null;
+				if (worker.IsFaulted) throw worker.Exception;
+				packages = worker.Result;
+				_source = packages.Count == snapshot.Packages.Count && snapshot.IsCurrent ? snapshot : null;
+				_packages = _source == null ? null : packages;
 			}
+			else ShortMenuLoader.PLogger.LogInfo($"Reusing {packages.Count} MOD packages");
 
-			if (loaderWorker.IsFaulted) throw loaderWorker.Exception;
-
-			foreach (var kv in modIconLoads)
+			while (GameMain.Instance.CharacterMgr.IsBusy()) yield return null;
+			foreach (var package in packages)
 			{
-				if (kv.Value == null || kv.Value.Length == 0) continue;
-				var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-				if (texture.LoadImage(kv.Value)) kv.Key.m_texIcon = texture;
-				else UnityEngine.Object.Destroy(texture);
+				var item = new SceneEdit.SMenuItem
+				{
+					m_bMod = true,
+					m_strMenuFileName = package.FileName,
+					m_nMenuFileRID = package.FileName.ToLower().GetHashCode(),
+					m_strMenuName = package.Name,
+					m_strInfo = package.Description,
+					m_strCateName = package.CategoryName,
+					m_mpn = package.Category,
+					m_eColorSetMPN = package.ColorCategory,
+					m_strMenuNameInColorSet = package.ColorPattern,
+					m_pcMultiColorID = package.MultiColor,
+					m_fPriority = 999f
+				};
+				if (ShortMenuLoader.PutMenuFileNameInItemDescription.Value) item.m_strInfo += "\n\n" + package.FileName;
+				if (package.Icon != null && package.Icon.Length > 0)
+				{
+					var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+					try
+					{
+						if (texture.LoadImage(package.Icon)) item.m_texIcon = texture;
+					}
+					catch (Exception error) { ShortMenuLoader.PLogger.LogWarning($"Icon {package.FileName}: {error.Message}"); }
+					if (item.m_texIcon == null) UnityEngine.Object.Destroy(texture);
+				}
+				ShortMenuLoader.AddMenu(item, menuList, menuGroupMemberDic);
 				if (Time.realtimeSinceStartup - ShortMenuLoader.Time >= ShortMenuLoader.BreakInterval.Value)
 				{
 					yield return null;
 					ShortMenuLoader.Time = Time.realtimeSinceStartup;
 				}
 			}
-
-			//We wait until the manager is not busy because starting work while the manager is busy causes egregious bugs.
-			if (GameMain.Instance.CharacterMgr.IsBusy())
-			{
-				yield return new WaitUntil(() => GameMain.Instance.CharacterMgr.IsBusy() == false);
-			}
-
-			foreach (var mi2 in modIconLoads.Keys)
-			{
-				ShortMenuLoader.AddMenu(mi2, menuList, menuGroupMemberDic);
-				if (ShortMenuLoader.BreakInterval.Value < Time.realtimeSinceStartup - ShortMenuLoader.Time)
-				{
-					yield return null;
-					ShortMenuLoader.Time = Time.realtimeSinceStartup;
-				}
-			}
-			ShortMenuLoader.PLogger.LogInfo($".Mods finished loading at: {ShortMenuLoader.WatchOverall.Elapsed}");
+			ShortMenuLoader.PLogger.LogInfo($"MOD packages finished at {ShortMenuLoader.WatchOverall.Elapsed}");
 		}
 
-		public static bool InitModMenuItemScript(SceneEdit.SMenuItem mi, string fStrModFileName, out byte[] icon)
+		private static bool ReadPackage(Package package, string fStrModFileName)
 		{
-			icon = null;
 
 			try
 			{
@@ -122,55 +145,41 @@ namespace ShortMenuLoader.Loaders
 							fileStream.Seek(count, SeekOrigin.Current);
 							continue;
 						}
-						icon = binaryReader.ReadBytes(count);
-						if (icon.Length != count) throw new EndOfStreamException();
+						package.Icon = binaryReader.ReadBytes(count);
+						if (package.Icon.Length != count) throw new EndOfStreamException();
 					}
-					if (!string.IsNullOrEmpty(iconKey) && icon == null)
+					if (!string.IsNullOrEmpty(iconKey) && package.Icon == null)
 						throw new InvalidDataException("Missing icon " + iconKey);
 
-					mi.m_bMod = true;
-					mi.m_strMenuFileName = Path.GetFileName(fStrModFileName);
-					mi.m_nMenuFileRID = mi.m_strMenuFileName.ToLower().GetHashCode();
-					mi.m_strMenuName = strMenuName;
-					mi.m_strInfo = text4.Replace("《改行》", "\n");
-					mi.m_strCateName = strCateName;
-
-					if (ShortMenuLoader.PutMenuFileNameInItemDescription.Value)
-					{
-						mi.m_strInfo += $"\n\n{Path.GetFileName(fStrModFileName)}";
-					}
-
+					package.FileName = Path.GetFileName(fStrModFileName);
+					package.Name = strMenuName;
+					package.Description = text4.Replace("《改行》", "\n");
+					package.CategoryName = strCateName;
 					try
 					{
-						mi.m_mpn = (MPN)Enum.Parse(typeof(MPN), mi.m_strCateName);
+						package.Category = (MPN)Enum.Parse(typeof(MPN), package.CategoryName);
 					}
 					catch
 					{
-						ShortMenuLoader.PLogger.LogWarning("(カテゴリがありません。) There is no category called: " + mi.m_strCateName + " @ " + fStrModFileName);
-						mi.m_mpn = MPN.null_mpn;
+						ShortMenuLoader.PLogger.LogWarning("(カテゴリがありません。) There is no category called: " + package.CategoryName + " @ " + fStrModFileName);
+						package.Category = MPN.null_mpn;
 					}
 
 					if (mpn != MPN.null_mpn)
 					{
-						mi.m_eColorSetMPN = mpn;
+						package.ColorCategory = mpn;
 						if (!string.IsNullOrEmpty(text6))
 						{
-							mi.m_strMenuNameInColorSet = text6;
+							package.ColorPattern = text6;
 						}
 					}
-
-					mi.m_fPriority = 999f;
 
 					using (var stringReader = new StringReader(s))
 					{
 						string text7;
 						while ((text7 = stringReader.ReadLine()) != null)
 						{
-							var array = text7.Split(new[]
-							{
-					'\t',
-					' '
-							}, StringSplitOptions.RemoveEmptyEntries);
+							var array = text7.Split(new[] { '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries);
 							if (array.Length > 0 && array[0] == "テクスチャ変更")
 							{
 								var pcMultiColorId = MaidParts.PARTS_COLOR.NONE;
@@ -185,7 +194,7 @@ namespace ShortMenuLoader.Loaders
 									{
 										ShortMenuLoader.PLogger.LogError("(無限色IDがありません。) There is no infinite color ID called: " + text8 + " @ " + fStrModFileName);
 									}
-									mi.m_pcMultiColorID = pcMultiColorId;
+									package.MultiColor = pcMultiColorId;
 								}
 							}
 						}
