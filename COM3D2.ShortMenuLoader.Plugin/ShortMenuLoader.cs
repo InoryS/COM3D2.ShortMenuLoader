@@ -71,6 +71,9 @@ namespace ShortMenuLoader
 
 			UseIconPreloader = Config.Bind("General", "Whether to use the IconPreloader for mod files.", true, "In some users with weaker computers, this can cause massive slowdowns or ram over-usage. For these users, it might be more desirable to leave this off.");
 		}
+
+		private void Start() => ItemManagerCompat.Install(_harmony);
+
 		private void OnDestroy() => ModFiles.Stop();
 
 		//Slightly out of scope but it serves to accomadate placing menu paths in descriptions. Silly kiss.
