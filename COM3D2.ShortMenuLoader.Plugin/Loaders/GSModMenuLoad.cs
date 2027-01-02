@@ -160,7 +160,10 @@ namespace ShortMenuLoader.Loaders
 			foreach (var pair in next)
 			{
 				var stub = pair.Value;
-				if (stub.ManMenu) continue;
+				// Iconless menus are internal variants, not selectable items. Check the
+				// metadata before registration so they cannot enter color or group lists,
+				// including when reusing a cache or a RID registered by another menu.
+				if (stub.ManMenu || string.IsNullOrEmpty(stub.Icon)) continue;
 				var item = new SceneEdit.SMenuItem
 				{
 					m_strMenuFileName = pair.Key,
@@ -180,8 +183,7 @@ namespace ShortMenuLoader.Loaders
 					item.m_strInfo += "\n\n" + pair.Key;
 				if (ShortMenuLoader.ChangeModPriority.Value)
 					item.m_fPriority = 10000 + (item.m_fPriority <= 0 ? 1 : item.m_fPriority);
-				// SceneEdit.SMenuItem.m_texIconRef falls back to notex.tex for unregistered icons.
-				if (!string.IsNullOrEmpty(stub.Icon)) BackgroundIconLoader.RegisterRidIcon(item.m_nMenuFileRID, stub.Icon);
+				BackgroundIconLoader.RegisterRidIcon(item.m_nMenuFileRID, stub.Icon);
 				ShortMenuLoader.AddMenu(item, menuList, menuGroupMemberDic);
 				if (Time.realtimeSinceStartup - ShortMenuLoader.Time >= ShortMenuLoader.BreakInterval.Value)
 				{
@@ -275,7 +277,8 @@ namespace ShortMenuLoader.Loaders
 									break;
 
 								case "setumei":
-									ShortMenuLoader.PLogger.LogWarning("Menu file has no description (setumei) and an empty description will be used instead." + " @ " + fStrMenuFileName);
+									if (ShortMenuLoader.WarnOnEmptyModDescription.Value)
+										ShortMenuLoader.PLogger.LogWarning("Menu file has no description (setumei) and an empty description will be used instead." + " @ " + fStrMenuFileName);
 
 									cacheEntry.Description = "";
 									break;
