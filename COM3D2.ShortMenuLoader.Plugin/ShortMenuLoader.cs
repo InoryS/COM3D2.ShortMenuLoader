@@ -32,7 +32,7 @@ namespace ShortMenuLoader
 		public const string GUID = "org.krypto5863.com3d2.shortmenuloader";
 #endif
 		public const string Name = "ShortMenuLoader";
-		public const string PluginVersion = "1.10.2";
+		public const string PluginVersion = "1.10.4";
 
 		// GameLibs publicizes these methods for compilation; Unity 2022 enforces
 		// their original private visibility at runtime. Bind once for both editions.
@@ -61,10 +61,13 @@ namespace ShortMenuLoader
 		public static ConfigEntry<bool> ChangeModPriority;
 		public static ConfigEntry<bool> PutMenuFileNameInItemDescription;
 		public static ConfigEntry<bool> UseIconPreloader;
+		public static ConfigEntry<bool> WarnOnEmptyModDescription;
 
 		private void Awake()
 		{
 			PLogger = Logger;
+			WarnOnEmptyModDescription = Config.Bind("Logging", "Warn on Empty Mod Description", false,
+				"Log a warning when a loose-Mod menu has an empty setumei command. Checked when menu files are parsed; cached menus are not reparsed when this option changes.");
 
 			PLogger.LogDebug("Starting SML awake now...");
 

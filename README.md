@@ -23,7 +23,9 @@ Changes this big bring some downsides. Luckily, this one has few.
 - ~~Errors may hide: Some errors with menu files will not show anymore on your console. This is due to the multi-threading. However, they may still be available to see. You do need to locate and view your `output_log.txt` to do so though.~~ Corrected sorta. Logging now works properly.
 - Compatibility: Changes this large have some compatibility issues with other plugins of a similar nature or that hook into modified functions. Luckily not many plugins do.
 
-## Installation and builds for 1.10.2
+## Installation and builds for 1.10.4
+
+The configuration option **Logging / Warn on Empty Mod Description** defaults to **false**, silencing warnings for empty setumei commands in loose-Mod menus. Set it to **true** to restore those diagnostics when menus are parsed. Changing it does not reparse cached menus. The setting is in BepInEx/config/ShortMenuLoader.cfg for COM3D2 2.x or BepInEx/config/org.krypto5863.com3d2.shortmenuloader.cfg for COM3D2.5 3.x.
 
 Choose one DLL for your game and place it in `BepInEx/plugins`. Remove the previous `COM3D2.ShortMenuLoader.dll` when upgrading. Both editions use BepInEx 5.
 
@@ -48,3 +50,5 @@ GitHub Actions builds both editions on every push and pull request. Pushing a `v
 The configuration option `Add 10,000 to Mod Item Priority` puts Mod items after the standard items. Duplicate menu names keep the first path encountered. The log includes the duplicate count and up to five examples.
 
 Category buttons load uncached vanilla and loose-Mod icons over multiple frames, then refresh their Sprites with the loaded texture dimensions. Requested icons take priority over optional background preloading; disabling the preloader still keeps category icon reads and texture uploads out of the category-opening call. Reads, uploads and refreshes share a 3 ms budget per frame (one slow icon can exceed it). Missing icons retain the game's fallback and are not retried repeatedly.
+
+Loose-Mod menus without an icon declaration are excluded before category, group and color registration. This also applies to existing caches without rebuilding them. Menus named `_porori` are not filtered by name: those with an icon declaration remain selectable. A declared icon whose texture is missing still uses the fallback described above.
