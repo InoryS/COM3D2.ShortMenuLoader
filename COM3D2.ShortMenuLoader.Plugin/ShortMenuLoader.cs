@@ -32,7 +32,20 @@ namespace ShortMenuLoader
 		public const string GUID = "org.krypto5863.com3d2.shortmenuloader";
 #endif
 		public const string Name = "ShortMenuLoader";
-		public const string PluginVersion = "1.10.0";
+		public const string PluginVersion = "1.10.1";
+
+		// GameLibs publicizes these methods for compilation; Unity 2022 enforces
+		// their original private visibility at runtime. Bind once for both editions.
+		private static readonly Action<SceneEdit> InitCategoryList =
+			AccessTools.MethodDelegate<Action<SceneEdit>>(AccessTools.Method(typeof(SceneEdit), "InitCategoryList"));
+		private static readonly Func<SceneEdit, IEnumerator> CoLoadWait =
+			AccessTools.MethodDelegate<Func<SceneEdit, IEnumerator>>(AccessTools.Method(typeof(SceneEdit), "CoLoadWait"));
+		private static readonly Func<SceneEdit, SMenuItem, bool> AddMenuItemToList =
+			AccessTools.MethodDelegate<Func<SceneEdit, SMenuItem, bool>>(AccessTools.Method(typeof(SceneEdit), "AddMenuItemToList"));
+		private static readonly Func<SMenuItem, string> GetParentMenuFileName =
+			AccessTools.MethodDelegate<Func<SMenuItem, string>>(AccessTools.Method(typeof(SceneEdit), "GetParentMenuFileName"));
+		private static readonly Func<SceneEdit, bool> UpdatePanelCategory =
+			AccessTools.MethodDelegate<Func<SceneEdit, bool>>(AccessTools.Method(typeof(SceneEdit), "UpdatePanel_Category"));
 
 		private Harmony _harmony;
 		public static ShortMenuLoader PlugInstance;
@@ -79,18 +92,18 @@ namespace ShortMenuLoader
 		//Slightly out of scope but it serves to accomadate placing menu paths in descriptions. Silly kiss.
 		[HarmonyPatch(typeof(ItemInfoWnd), nameof(ItemInfoWnd.Open))]
 		[HarmonyPostfix]
-		private static void GetInstance(ref ItemInfoWnd __instance)
+		private static void GetInstance(UILabel ___m_uiInfo)
 		{
 			if (!PutMenuFileNameInItemDescription.Value)
 			{
 				return;
 			}
 
-			__instance.m_uiInfo.overflowMethod = UILabel.Overflow.ResizeHeight;
+			___m_uiInfo.overflowMethod = UILabel.Overflow.ResizeHeight;
 
-			__instance.m_uiInfo.Wrap(__instance.m_uiInfo.text, out var wrapped);
+			___m_uiInfo.Wrap(___m_uiInfo.text, out var wrapped);
 
-			__instance.m_uiInfo.text = wrapped;
+			___m_uiInfo.text = wrapped;
 		}
 
 		[HarmonyPatch(typeof(SceneEdit), "Start")]
@@ -140,7 +153,7 @@ namespace ShortMenuLoader
 
 			ThreadsDone = 0;
 			yield return SceneEditInstance.StartCoroutine(ModFiles.Prepare());
-			SceneEditInstance.InitCategoryList();
+			InitCategoryList(SceneEditInstance);
 
 			PLogger.LogInfo($"Files began loading at: {WatchOverall.Elapsed}");
 
@@ -168,7 +181,7 @@ namespace ShortMenuLoader
 			yield return SceneEditInstance.StartCoroutine(FixedInitMenu(menuList, SceneEditInstance.m_menuRidDic, menuGroupMemberDic));
 
 			//Does something...
-			yield return SceneEditInstance.StartCoroutine(SceneEditInstance.CoLoadWait());
+			yield return SceneEditInstance.StartCoroutine(CoLoadWait(SceneEditInstance));
 
 			if (UseIconPreloader.Value)
 			{
@@ -202,10 +215,10 @@ namespace ShortMenuLoader
 		{
 			try
 			{
-				SceneEditInstance.AddMenuItemToList(item);
+				AddMenuItemToList(SceneEditInstance, item);
 				items.Add(item);
 				SceneEditInstance.m_menuRidDic[item.m_nMenuFileRID] = item;
-				var parent = SceneEdit.GetParentMenuFileName(item);
+				var parent = GetParentMenuFileName(item);
 				if (!string.IsNullOrEmpty(parent))
 				{
 					var id = parent.GetHashCode();
@@ -238,7 +251,7 @@ namespace ShortMenuLoader
 
 			var time = UnityEngine.Time.realtimeSinceStartup;
 
-			var listCategory = SceneEditInstance.m_listCategory;
+			var listCategory = SceneEditInstance.CategoryList;
 
 			foreach (var keyValuePair in menuGroupMemberDic)
 			{
@@ -271,7 +284,7 @@ namespace ShortMenuLoader
 			{
 				if (keyValuePair2.Value.m_eType == SceneEditInfo.CCateNameType.EType.Slider)
 				{
-					SceneEditInstance.AddMenuItemToList(new SMenuItem
+					AddMenuItemToList(SceneEditInstance, new SMenuItem
 					{
 						m_mpn = keyValuePair2.Key,
 						m_nSliderValue = 500,
@@ -365,7 +378,7 @@ namespace ShortMenuLoader
 						break;
 				}
 			}
-			SceneEditInstance.UpdatePanel_Category();
+			UpdatePanelCategory(SceneEditInstance);
 
 			PLogger.LogInfo($"FixedInitMenu done in {watch.Elapsed} (groups={grouped} ms, colors={matched - grouped} ms, " +
 				$"sort={sorted - matched} ms, panel={watch.ElapsedMilliseconds - sorted} ms)");
