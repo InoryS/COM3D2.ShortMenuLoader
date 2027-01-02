@@ -23,7 +23,7 @@ Changes this big bring some downsides. Luckily, this one has few.
 - ~~Errors may hide: Some errors with menu files will not show anymore on your console. This is due to the multi-threading. However, they may still be available to see. You do need to locate and view your `output_log.txt` to do so though.~~ Corrected sorta. Logging now works properly.
 - Compatibility: Changes this large have some compatibility issues with other plugins of a similar nature or that hook into modified functions. Luckily not many plugins do.
 
-## Installation and builds for 1.10.0
+## Installation and builds for 1.10.2
 
 Choose one DLL for your game and place it in `BepInEx/plugins`. Remove the previous `COM3D2.ShortMenuLoader.dll` when upgrading. Both editions use BepInEx 5.
 
@@ -46,3 +46,5 @@ dotnet build COM3D2.ShortMenuLoader.Plugin.slnx -c COM3D25_UNITY_2022-Release
 GitHub Actions builds both editions on every push and pull request. Pushing a `v*` tag such as `v1.10.0` publishes release zips; the tag must match the `PluginVersion` constant in `ShortMenuLoader.cs`, which is the single source of the version.
 
 The configuration option `Add 10,000 to Mod Item Priority` puts Mod items after the standard items. Duplicate menu names keep the first path encountered. The log includes the duplicate count and up to five examples.
+
+Category buttons load uncached vanilla and loose-Mod icons over multiple frames, then refresh their Sprites with the loaded texture dimensions. Requested icons take priority over optional background preloading; disabling the preloader still keeps category icon reads and texture uploads out of the category-opening call. Reads, uploads and refreshes share a 3 ms budget per frame (one slow icon can exceed it). Missing icons retain the game's fallback and are not retried repeatedly.

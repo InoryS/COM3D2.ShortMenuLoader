@@ -32,7 +32,7 @@ namespace ShortMenuLoader
 		public const string GUID = "org.krypto5863.com3d2.shortmenuloader";
 #endif
 		public const string Name = "ShortMenuLoader";
-		public const string PluginVersion = "1.10.1";
+		public const string PluginVersion = "1.10.2";
 
 		// GameLibs publicizes these methods for compilation; Unity 2022 enforces
 		// their original private visibility at runtime. Bind once for both editions.
@@ -71,6 +71,7 @@ namespace ShortMenuLoader
 			PlugInstance = this;
 			_harmony = Harmony.CreateAndPatchAll(typeof(ShortMenuLoader));
 			_harmony.PatchAll(typeof(BackgroundIconLoader));
+			_harmony.PatchAll(typeof(DeferredIconButtons));
 
 			ModFiles.Watch();
 			LegacyIndex.Install(_harmony);
