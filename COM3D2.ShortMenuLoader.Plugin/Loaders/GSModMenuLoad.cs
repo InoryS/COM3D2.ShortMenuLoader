@@ -12,17 +12,21 @@ namespace ShortMenuLoader.Loaders
 {
 	internal class GsModMenuLoad
 	{
-		private static readonly string CacheFile = Path.Combine(BepInEx.Paths.CachePath, "ShortMenuLoaderCache.names.v4.json");
+		private static readonly string CacheFile = Path.Combine(BepInEx.Paths.CachePath, "ShortMenuLoaderCache.names.v5.bin");
+		private static readonly string LegacyFile = Path.Combine(BepInEx.Paths.CachePath, "ShortMenuLoaderCache.names.v4.json");
 		private static Task<Dictionary<string, MenuStub>> _initialCache;
 		private static Dictionary<string, MenuStub> _cache;
 		private static ModFiles _validated;
 		private static List<KeyValuePair<string, string>> _failed;
 
-		private static JsonSerializer CreateSerializer()
+		private static Dictionary<string, MenuStub> ImportJson()
 		{
 			var serializer = new JsonSerializer { CheckAdditionalContent = true };
 			serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter { AllowIntegerValues = false });
-			return serializer;
+			using (var reader = File.OpenText(LegacyFile))
+			using (var json = new JsonTextReader(reader))
+				return serializer.Deserialize<Dictionary<string, MenuStub>>(json)
+					?? throw new InvalidDataException("Missing menu cache");
 		}
 
 		internal static void LoadCache()
@@ -33,16 +37,14 @@ namespace ShortMenuLoader.Loaders
 				var timer = Stopwatch.StartNew();
 				try
 				{
-					if (File.Exists(CacheFile))
-					{
-						using (var reader = File.OpenText(CacheFile))
-						using (var json = new JsonTextReader(reader))
-							return CreateSerializer().Deserialize<Dictionary<string, MenuStub>>(json)
-								?? new Dictionary<string, MenuStub>();
-					}
+					if (File.Exists(CacheFile)) return MenuCache.Read(CacheFile);
+					// Publish the migration only after checking the current Mod snapshot.
+					_retryWrite = true;
+					if (File.Exists(LegacyFile)) return ImportJson();
 				}
 				catch (Exception error)
 				{
+					_retryWrite = true;
 					ShortMenuLoader.PLogger.LogWarning($"Rebuilding unreadable menu cache: {error.Message}");
 				}
 				finally { ShortMenuLoader.PLogger.LogInfo($"Menu cache read: {timer.ElapsedMilliseconds} ms"); }
@@ -68,7 +70,7 @@ namespace ShortMenuLoader.Loaders
 					var temporary = CacheFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
 					try
 					{
-						using (var writer = File.CreateText(temporary)) CreateSerializer().Serialize(writer, cache);
+						MenuCache.Write(temporary, cache);
 						if (File.Exists(CacheFile)) File.Replace(temporary, CacheFile, null);
 						else File.Move(temporary, CacheFile);
 						System.Threading.Interlocked.CompareExchange(ref _pending, null, cache);
